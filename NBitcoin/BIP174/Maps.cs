@@ -21,12 +21,14 @@ class Maps : List<Map>
 		while (data.Inner.CanRead && data.Inner.Position < data.Inner.Length)
 		{
 			var map = maps.NewMap();
-			while (data.Inner.Position != data.Inner.Length)
+			while (true)
 			{
 				var key = Array.Empty<byte>();
 				var value = Array.Empty<byte>();
 				//peek the next byte
 				var next = data.Inner.ReadByte();
+				if (next == -1)
+					throw new FormatException("Malformed PSBT: Missing map separator");
 				if (next == PSBTConstants.PSBT_SEPARATOR)
 					break;
 
