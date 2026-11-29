@@ -64,6 +64,43 @@ namespace NBitcoin.Tests
 			Assert.Throws<FormatException>(() => PSBT.Load(psbt.ToBytes(), Network.Main));
 		}
 
+		[Theory]
+		[InlineData(PSBTVersion.PSBTv0)]
+		[InlineData(PSBTVersion.PSBTv2)]
+		[Trait("UnitTest", "UnitTest")]
+		public static void RejectsMissingFinalMapSeparator(PSBTVersion version)
+		{
+			var transaction = Network.Main.CreateTransaction();
+			transaction.Inputs.Add(OutPoint.Zero);
+			transaction.Outputs.Add(Money.Zero, Script.Empty);
+			var psbt = PSBT.FromTransaction(transaction, Network.Main, version);
+			psbt.Outputs[0].Unknown.Add([0xfc], [0x01, 0x00]);
+			var bytes = psbt.ToBytes();
+
+			Assert.Equal(bytes, PSBT.Load(bytes, Network.Main).ToBytes());
+			Assert.Throws<FormatException>(() => PSBT.Load(bytes.Take(bytes.Length - 1).ToArray(), Network.Main));
+		}
+
+		[Theory]
+		[InlineData(PSBTVersion.PSBTv0)]
+		[InlineData(PSBTVersion.PSBTv2)]
+		[Trait("UnitTest", "UnitTest")]
+		public static void RejectsTrailingBytesInWitnessUtxo(PSBTVersion version)
+		{
+			var transaction = Network.Main.CreateTransaction();
+			transaction.Inputs.Add(OutPoint.Zero);
+			transaction.Outputs.Add(Money.Zero, Script.Empty);
+			var psbt = PSBT.FromTransaction(transaction, Network.Main, version);
+			var txout = new TxOut(Money.Coins(1), Script.Empty);
+			psbt.Inputs[0].WitnessUtxo = txout;
+
+			Assert.Equal(txout.ToBytes(), PSBT.Load(psbt.ToBytes(), Network.Main).Inputs[0].WitnessUtxo.ToBytes());
+			psbt.Inputs[0].WitnessUtxo = null;
+			psbt.Inputs[0].Unknown.Add([PSBTConstants.PSBT_IN_WITNESS_UTXO], [.. txout.ToBytes(), 0x00]);
+
+			Assert.Throws<FormatException>(() => PSBT.Load(psbt.ToBytes(), Network.Main));
+		}
+
 		[Fact]
 		[Trait("UnitTest", "UnitTest")]
 		public static void CanDeriveHDKey()

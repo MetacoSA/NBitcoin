@@ -39,7 +39,10 @@ namespace NBitcoin
 					witness_utxo = new TxOut();
 				}
 
-				witness_utxo.FromBytes(b);
+				var stream = new BitcoinStream(b) { ConsensusFactory = Parent.GetConsensusFactory() };
+				witness_utxo.ReadWrite(stream);
+				if (stream.Inner.Position != stream.Inner.Length)
+					throw new FormatException("Invalid PSBTInput. Unexpected trailing bytes in witness_utxo");
 			}
 
 			foreach (var kv in map.RemoveAll<byte[]>(PSBTConstants.PSBT_IN_PARTIAL_SIG))
