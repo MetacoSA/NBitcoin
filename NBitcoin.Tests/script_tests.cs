@@ -86,6 +86,26 @@ namespace NBitcoin.Tests
 		{
 			new Script("OP_NOP1 OP_NOP2 OP_NOP3 OP_NOP4 OP_NOP5 OP_NOP6 OP_NOP7 OP_NOP8 OP_NOP9");
 		}
+
+		[Theory]
+		[Trait("UnitTest", "UnitTest")]
+		[InlineData("OP_NOP1 OP_1", ScriptVerify.Consensus, ScriptError.OK)]
+		[InlineData("-1 OP_NOP1 OP_DROP OP_1", ScriptVerify.Consensus, ScriptError.OK)]
+		[InlineData("OP_1 OP_NOP1", ScriptVerify.Consensus, ScriptError.OK)]
+		[InlineData("OP_0 OP_NOP1 OP_DROP OP_1", ScriptVerify.Standard, ScriptError.DiscourageUpgradableNops)]
+		public void Nop1IsNotCheckLockTimeVerify(string script, ScriptVerify flags, ScriptError expectedError)
+		{
+			var crediting = CreateCreditingTransaction(ParseScript(script));
+			var spending = CreateSpendingTransaction(WitScript.Empty, Script.Empty, crediting);
+			spending.LockTime = LockTime.Zero;
+			spending.Inputs[0].Sequence = 1;
+
+			var success = spending.Inputs.FindIndexedInput(0).VerifyScript(crediting.Outputs[0], flags, out var error);
+
+			Assert.Equal(expectedError == ScriptError.OK, success);
+			Assert.Equal(expectedError, error);
+		}
+
 		[Fact]
 		[Trait("UnitTest", "UnitTest")]
 		public void BIP65_tests()

@@ -1008,7 +1008,6 @@ namespace NBitcoin
 							//
 							case OpcodeType.OP_NOP:
 								break;
-							case OpcodeType.OP_NOP1:
 							case OpcodeType.OP_CHECKLOCKTIMEVERIFY:
 								{
 									if ((ScriptVerify & ScriptVerify.CheckLockTimeVerify) == 0)
@@ -1091,6 +1090,7 @@ namespace NBitcoin
 								}
 
 
+							case OpcodeType.OP_NOP1:
 							case OpcodeType.OP_NOP4:
 							case OpcodeType.OP_NOP5:
 							case OpcodeType.OP_NOP6:
