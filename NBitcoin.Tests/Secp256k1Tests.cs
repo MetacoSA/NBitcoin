@@ -4473,6 +4473,32 @@ namespace NBitcoin.Tests
 		}
 
 		[Theory]
+		[InlineData("02fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141", false)]
+		[InlineData("02fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364143", true)]
+		[Trait("UnitTest", "UnitTest")]
+		public void AdaptorVerificationChecksReducedR(string point, bool valid)
+		{
+			var key = Context.Instance.CreateECPrivKey(Scalar.One);
+			var encryptionKey = Context.Instance.CreatePubKey(Encoders.Hex.DecodeData(point));
+			var proof = key.ProveDLEQ(encryptionKey, encryptionKey);
+			var rScalar = new Scalar(encryptionKey.Q.x.ToBytes(), out _);
+			var signature = new ECDSAEncryptedSignature(encryptionKey.Q, key.CreatePubKey().Q, Scalar.One + rScalar, proof);
+			var message = new byte[32];
+			message[31] = 1;
+			Assert.Equal(valid, key.CreatePubKey().SigVerifyEncryptedECDSA(signature, message, encryptionKey));
+			Assert.Equal(valid, ECDSAEncryptedSignature.TryCreate(signature.ToBytes(), out _));
+		}
+
+		[Fact]
+		[Trait("UnitTest", "UnitTest")]
+		public void DLEQRejectsInfiniteCommitments()
+		{
+			var g = Context.Instance.CreateECPrivKey(Scalar.One).CreatePubKey();
+			ECPrivKey.secp256k1_dleq_challenge(g.Q, GE.Infinity, GE.Infinity, g.Q, g.Q, out var e);
+			Assert.False(g.VerifyDLEQ(new DLEQProof(e, e), g, g));
+		}
+
+		[Theory]
 		[InlineData(false, false, 0, "035544da41c0514ca437edbf5c531c4277e76f73be1b59d86d0f64acb0e8e1a3c1")]
 		[InlineData(true, false, 0, "035544da41c0514ca437edbf5c531c4277e76f73be1b59d86d0f64acb0e8e1a3c1")]
 		[InlineData(false, true, 0, "03cf5f1b99c543c5684fca772a5af5e0c9f2ac154969550b834fbace08604ea739")]

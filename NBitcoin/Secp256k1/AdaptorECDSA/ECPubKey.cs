@@ -54,13 +54,16 @@ namespace NBitcoin.Secp256k1
 				throw new ArgumentNullException(nameof(encryptionKey));
 			if (encryptedSignature.rp.IsInfinity || encryptedSignature.r.IsInfinity)
 				return false;
+			var rScalar = encryptedSignature.GetRAsScalar();
+			if (rScalar.IsZero || encryptedSignature.sp.IsZero)
+				return false;
 			if (!new ECPubKey(encryptedSignature.rp, ctx).VerifyDLEQ(encryptedSignature.Proof, encryptionKey, new ECPubKey(encryptedSignature.r, ctx)))
 				return false;
 			var msg = new Scalar(msg32, out _);
 			/* return R' == s'⁻¹(m * G + R.x * X) */
 			var sn = encryptedSignature.sp.InverseVariable();
 			var u1 = sn * msg;
-			var u2 = sn * encryptedSignature.GetRAsScalar();
+			var u2 = sn * rScalar;
 			var pubkeyj = this.Q.ToGroupElementJacobian();
 			var derived_rp = ctx.EcMultContext.Mult(pubkeyj, u2, u1);
 			if (derived_rp.IsInfinity)
@@ -90,6 +93,8 @@ namespace NBitcoin.Secp256k1
 			var gen2j = Y.Q.ToGroupElementJacobian();
 			var r2j = ecmult_ctx.Mult(gen2j, proof.c, Scalar.Zero);
 			r2j = r2j.AddVariable(tmpj, out _);
+			if (r1j.IsInfinity || r2j.IsInfinity)
+				return false;
 			var r1 = r1j.ToGroupElement();
 			var r2 = r2j.ToGroupElement();
 			ECPrivKey.secp256k1_dleq_challenge(Y.Q, r1, r2, Q, Z.Q, out var e_expected);

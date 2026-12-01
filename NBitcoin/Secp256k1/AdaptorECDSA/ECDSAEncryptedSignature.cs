@@ -42,6 +42,8 @@ namespace NBitcoin.Secp256k1
 				sig = default;
 				return false;
 			}
+			if (!TryGetScalar(r.x, out _))
+				return false;
 			if (!DLEQProof.secp256k1_dleq_deserialize_point(input162.Slice(33), out var rp))
 			{
 				sig = default;
@@ -72,14 +74,9 @@ namespace NBitcoin.Secp256k1
 		{
 			Span<byte> s = stackalloc byte[32];
 			fe.Normalize().WriteToSpan(s);
-			var sc = new Scalar(s, out int overflow);
-			if (overflow != 0)
-			{
-				scalar = default;
-				return false;
-			}
-			scalar = sc;
-			return true;
+			// ECDSA uses the X-coordinate modulo the group order.
+			scalar = new Scalar(s, out _);
+			return !scalar.IsZero;
 		}
 
 		public void WriteToSpan(Span<byte> out162)
