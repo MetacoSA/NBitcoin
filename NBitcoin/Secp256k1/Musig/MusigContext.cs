@@ -34,7 +34,7 @@ namespace NBitcoin.Secp256k1.Musig
 	class MusigContext
 	{
 		internal byte[] pk_hash = new byte[32];
-		internal FE second_pk_x;
+		internal GE second_pk = GE.Infinity;
 		internal bool pk_parity;
 		internal Scalar scalar_tweak;
 		internal readonly byte[] msg32;
@@ -99,7 +99,7 @@ namespace NBitcoin.Secp256k1.Musig
 			if (musigContext == null)
 				throw new ArgumentNullException(nameof(musigContext));
 			musigContext.pk_hash.CopyTo(pk_hash.AsSpan());
-			second_pk_x = musigContext.second_pk_x;
+			second_pk = musigContext.second_pk;
 			pk_parity = musigContext.pk_parity;
 			scalar_tweak = musigContext.scalar_tweak;
 			gacc = musigContext.gacc;

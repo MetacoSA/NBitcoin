@@ -4451,6 +4451,67 @@ namespace NBitcoin.Tests
 			Assert.False(x.CreatePubKey().VerifyDLEQ(proof2, y, z));
 		}
 
+		[Theory]
+		[InlineData(false, false, 0, "035544da41c0514ca437edbf5c531c4277e76f73be1b59d86d0f64acb0e8e1a3c1")]
+		[InlineData(true, false, 0, "035544da41c0514ca437edbf5c531c4277e76f73be1b59d86d0f64acb0e8e1a3c1")]
+		[InlineData(false, true, 0, "03cf5f1b99c543c5684fca772a5af5e0c9f2ac154969550b834fbace08604ea739")]
+		[InlineData(true, true, 0, "035544da41c0514ca437edbf5c531c4277e76f73be1b59d86d0f64acb0e8e1a3c1")]
+		[InlineData(false, false, 1, "0321ec05f91ca263a1c3eaba0f7762ef64904d338c0f2f31c900c5e2f8c93feda3")]
+		[InlineData(true, false, 1, "036ff6c3c088f282fdd7c64c13290efdffe711e6b95103c282b237e413b0b92059")]
+		[InlineData(false, false, 2, "02b36ce5c16f0e0aa93ae62f52f6101292aefb04d6f565d30e2305d06196230c24")]
+		[InlineData(true, false, 2, "02b36ce5c16f0e0aa93ae62f52f6101292aefb04d6f565d30e2305d06196230c24")]
+		[Trait("UnitTest", "UnitTest")]
+		public void musig_key_agg_distinguishes_negated_keys(bool sort, bool reverse, int thirdKey, string expected)
+		{
+			var p = ECPubKey.Create(Encoders.Hex.DecodeData("0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"));
+			var negated = p.ToBytes();
+			negated[0] ^= 1;
+			var negP = ECPubKey.Create(negated);
+			var keys = reverse ? new[] { negP, p } : new[] { p, negP };
+			// 5G sorts before both P and -P; -2G sorts after both.
+			if (thirdKey != 0)
+			{
+				var q = thirdKey == 1
+					? "022f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4"
+					: "03c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5";
+				keys = keys.Append(ECPubKey.Create(Encoders.Hex.DecodeData(q))).ToArray();
+			}
+			// Expected compressed aggregates come from the BIP-327 reference.py key_agg.
+			var aggregate = ECPubKey.MusigAggregate(keys, sort);
+			AssertEx.EqualBytes(Encoders.Hex.DecodeData(expected), aggregate.ToBytes());
+		}
+
+		[Theory]
+		[InlineData(false, false)]
+		[InlineData(true, false)]
+		[InlineData(false, true)]
+		[InlineData(true, true)]
+		[Trait("UnitTest", "UnitTest")]
+		public void musig_can_sign_with_negated_keys(bool sort, bool includeThirdKey)
+		{
+			using var p = ctx.CreateECPrivKey(Scalar.One);
+			using var negP = ctx.CreateECPrivKey(Scalar.MinusOne);
+			using var q = ctx.CreateECPrivKey(new Scalar(5, 0, 0, 0, 0, 0, 0, 0));
+			var privateKeys = includeThirdKey ? new[] { p, negP, q } : new[] { p, negP };
+			var publicKeys = privateKeys.Select(k => k.CreatePubKey()).ToArray();
+			var msg = new byte[32];
+			var session = new MusigContext(publicKeys, sort, msg);
+			var nonces = privateKeys.Select((k, i) => session.GenerateNonce((ulong)i, k)).ToArray();
+			var publicNonces = nonces.Select(n => n.CreatePubNonce()).ToArray();
+			var signatures = new MusigPartialSignature[privateKeys.Length];
+			for (int i = 0; i < privateKeys.Length; i++)
+			{
+				var signer = session.Clone();
+				signer.ProcessNonces(publicNonces);
+				signatures[i] = signer.Sign(privateKeys[i], nonces[i]);
+			}
+			session.ProcessNonces(publicNonces);
+			for (int i = 0; i < privateKeys.Length; i++)
+				Assert.True(session.Verify(publicKeys[i], publicNonces[i], signatures[i]));
+			var signature = session.AggregateSignatures(signatures);
+			Assert.True(session.AggregatePubKey.ToXOnlyPubKey().SigVerifyBIP340(signature, msg));
+		}
+
 		[Fact]
 		[Trait("UnitTest", "UnitTest")]
 		public void musig_key_agg_vectors()

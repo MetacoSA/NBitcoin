@@ -537,6 +537,21 @@ namespace NBitcoin.Tests
 			Assert.IsType<MiniscriptError.TooManyKeys>(exception.Error);
 		}
 
+		[Theory]
+		[InlineData(false, "035544da41c0514ca437edbf5c531c4277e76f73be1b59d86d0f64acb0e8e1a3c1")]
+		[InlineData(true, "036ff6c3c088f282fdd7c64c13290efdffe711e6b95103c282b237e413b0b92059")]
+		public void MusigPolicyDistinguishesNegatedKeys(bool includeThirdKey, string expectedAggregate)
+		{
+			var keys = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798,0379be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+			if (includeThirdKey)
+				keys += ",022f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4";
+			var settings = new MiniscriptParsingSettings(Network.Main) { Dialect = MiniscriptDialect.BIP388 };
+			var policy = Miniscript.Parse($"tr(musig({keys}))", settings);
+			// BIP-327 reference aggregate, with the BIP-86 Taproot tweak.
+			var expected = new PubKey(expectedAggregate).GetScriptPubKey(ScriptPubKeyType.TaprootBIP86);
+			Assert.Equal(expected, policy.ToScripts().ScriptPubKey);
+		}
+
 		[Fact]
 		public void CanParseMusigExpression()
 		{

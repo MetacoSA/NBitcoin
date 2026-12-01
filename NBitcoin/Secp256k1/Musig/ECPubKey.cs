@@ -43,16 +43,18 @@ namespace NBitcoin.Secp256k1
 		}
 
 		/* Compute KeyAgg coefficient which is constant 1 for the second pubkey and
- * SHA256(ell, x) where ell is the hash of public keys otherwise. second_pk_x
- * can be 0 in case there is no second_pk. Assumes both field elements x and
- * second_pk_x are normalized. */
-		static Scalar secp256k1_musig_keyaggcoef_internal(ReadOnlySpan<byte> ell, ECPubKey pk, in FE second_pk_x)
+		 * otherwise tagged_hash(ell, pk), where ell is the hash of public keys.
+		 * second_pk is infinity if there is no distinct second key. Both points'
+		 * coordinates are normalized, as enforced by the ECPubKey constructor. */
+		static Scalar secp256k1_musig_keyaggcoef_internal(ReadOnlySpan<byte> ell, ECPubKey pk, in GE second_pk)
 		{
 
 			using SHA256 sha = new SHA256();
 			Span<byte> buf = stackalloc byte[33];
 
-			if (pk.Q.x.CompareToVariable(second_pk_x) == 0)
+			if (!second_pk.IsInfinity &&
+				pk.Q.x.CompareToVariable(second_pk.x) == 0 &&
+				pk.Q.y.CompareToVariable(second_pk.y) == 0)
 			{
 				return Scalar.One;
 			}
@@ -69,7 +71,7 @@ namespace NBitcoin.Secp256k1
 
 		internal static Scalar secp256k1_musig_keyaggcoef(MusigContext pre_session, ECPubKey pk)
 		{
-			return secp256k1_musig_keyaggcoef_internal(pre_session.pk_hash, pk, pre_session.second_pk_x);
+			return secp256k1_musig_keyaggcoef_internal(pre_session.pk_hash, pk, pre_session.second_pk);
 		}
 
 		const string MusigTag = "KeyAgg coefficient";
@@ -96,13 +98,12 @@ namespace NBitcoin.Secp256k1
 				pubkeys = pubkeys.ToArray();
 				Array.Sort(pubkeys);
 			}
-			/* No point on the curve has an X coordinate equal to 0 */
-			var second_pk_x = FE.Zero;
+			var second_pk = GE.Infinity;
 			for (int i = 1; i < pubkeys.Length; i++)
 			{
 				if (pubkeys[0] != pubkeys[i])
 				{
-					second_pk_x = pubkeys[i].Q.x;
+					second_pk = pubkeys[i].Q;
 					break;
 				}
 			}
@@ -117,16 +118,18 @@ namespace NBitcoin.Secp256k1
 			for (int i = 0; i < pubkeys.Length; i++)
 			{
 				p[i] = pubkeys[i].Q;
-				s[i] = secp256k1_musig_keyaggcoef_internal(pk_hash, pubkeys[i], second_pk_x);
+				s[i] = secp256k1_musig_keyaggcoef_internal(pk_hash, pubkeys[i], second_pk);
 			}
 			var pkj = ctx.EcMultContext.MultBatch(s, p);
+			if (pkj.IsInfinity)
+				throw new InvalidOperationException("The aggregate public key cannot be infinity");
 			var pkp = pkj.ToGroupElement().NormalizeYVariable();
 			if (preSession is MusigContext)
 			{
 				pk_hash.CopyTo(preSession.pk_hash);
 				preSession.gacc = Scalar.One;
 				preSession.pk_parity = pkp.y.IsOdd;
-				preSession.second_pk_x = second_pk_x;
+				preSession.second_pk = second_pk;
 			}
 			return new ECPubKey(pkp, ctx);
 		}
