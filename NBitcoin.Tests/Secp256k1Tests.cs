@@ -55,6 +55,27 @@ namespace NBitcoin.Tests
 			Assert.True(Utils.ArrayEqual(expectedSig, sig.ToDER()));
 		}
 
+		[Theory]
+		[InlineData(2)]
+		[InlineData(3)]
+		[Trait("UnitTest", "UnitTest")]
+		public void RecoveryRejectsFieldOverflow(int recoveryId)
+		{
+			foreach (var r in new[]
+			{
+				"000000000000000000000000000000014551231950b75fc4402da1722fc9baee",
+				"000000000000000000000000000000014551231950b75fc4402da1722fc9baef"
+			})
+			{
+				var compact = new byte[64];
+				Encoders.Hex.DecodeData(r).CopyTo(compact, 0);
+				compact[63] = 1;
+				Assert.True(SecpRecoverableECDSASignature.TryCreateFromCompact(compact, recoveryId, out var signature));
+				Assert.False(ECPubKey.TryRecover(Context.Instance, signature, new byte[32], out var recovered));
+				Assert.Null(recovered);
+			}
+		}
+
 		[Fact]
 		[Trait("UnitTest", "UnitTest")]
 		public void run_field_inv()

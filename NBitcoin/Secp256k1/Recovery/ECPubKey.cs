@@ -61,7 +61,7 @@ namespace NBitcoin.Secp256k1
 			VERIFY_CHECK(r); /* brx comes from a scalar, so is less than the order; certainly less than p */
 			if ((recid & 2) != 0)
 			{
-				if (fx.CompareToVariable(ECPubKey.order_as_fe) >= 0)
+				if (fx.CompareToVariable(ECPubKey.p_minus_order) >= 0)
 				{
 					pubkey = default;
 					return false;
