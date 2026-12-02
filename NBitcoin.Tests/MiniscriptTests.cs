@@ -110,6 +110,31 @@ namespace NBitcoin.Tests
 		}
 
 		[Theory]
+		// after(k) requires 1 <= k < 2^31, same as older(k) (miniscript spec /
+		// Bitcoin Core reject k < 1 or k >= 0x80000000).
+		[InlineData("after(0)")]
+		[InlineData("after(2147483648)")]
+		[InlineData("after(4294967295)")]
+		public void RejectsInvalidAfterLocktime(string miniscript)
+		{
+			var settings = new MiniscriptParsingSettings(Network.RegTest, KeyType.Classic);
+			Assert.False(Miniscript.TryParse(miniscript, settings, out var error, out _));
+			Assert.IsType<MiniscriptError.LocktimeExpected>(error);
+		}
+
+		[Theory]
+		[InlineData("after(1)")]
+		[InlineData("after(1000)")]
+		[InlineData("after(500000000)")]
+		[InlineData("after(2147483647)")]
+		public void AcceptsValidAfterLocktime(string miniscript)
+		{
+			var settings = new MiniscriptParsingSettings(Network.RegTest, KeyType.Classic);
+			var parsed = Miniscript.Parse(miniscript, settings);
+			Assert.Equal(miniscript, parsed.ToString());
+		}
+
+		[Theory]
 		[InlineData(0U)]
 		[InlineData(0x80000000U)]
 		public void RejectsInvalidOlderSequenceReplacement(uint sequence)
