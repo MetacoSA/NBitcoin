@@ -83,6 +83,8 @@ public class PSBT0 : PSBT
 		if (!maps.Global.TryRemove<byte[]>(PSBTConstants.PSBT_GLOBAL_UNSIGNED_TX, out var txBytes))
 			throw new FormatException("Invalid PSBT. No global TX");
 		tx = Transaction.Load(txBytes, network);
+		if (tx.Outputs.Any(o => !PSBTCoin.IsValidMoney(o.Value)))
+			throw new FormatException("PSBT v0 output amount is out of range");
 		tx.PrecomputeHash(true, true);
 		if (tx.Inputs.Any(txin => txin.ScriptSig != Script.Empty || txin.WitScript != WitScript.Empty))
 			throw new FormatException("Malformed global tx. It should not contain any scriptsig or witness by itself");
@@ -129,6 +131,8 @@ public class PSBT0 : PSBT
 		{
 			if (txOut is null)
 				throw new ArgumentNullException(nameof(txOut));
+			if (!IsValidMoney(txOut.Value))
+				throw new FormatException("PSBT v0 output amount is out of range");
 			if (map.Keys.Any(bytes => bytes.Length == 1 && PSBT2Constants.PSBT_V0_OUTPUT_EXCLUSIONSET.Contains(bytes[0])))
 				throw new FormatException("Invalid PSBT v0. Contains v2 fields");
 			TxOut = txOut;
@@ -153,6 +157,8 @@ public class PSBT0 : PSBT
 			{
 				if (value is null)
 					throw new ArgumentNullException(nameof(value));
+				if (!IsValidMoney(value))
+					throw new ArgumentOutOfRangeException(nameof(value), "PSBT v0 output amount is out of range");
 				TxOut.Value = value;
 				((PSBT0)Parent).tx.PrecomputeHash(true, true);
 			}
