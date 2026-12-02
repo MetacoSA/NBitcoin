@@ -177,6 +177,7 @@ namespace NBitcoin.BIP322
 		}
 
 		internal static readonly ScriptVerify BIP322ScriptVerify = ScriptVerify.ConstScriptCode
+						   | ScriptVerify.DerSig
 						   | ScriptVerify.LowS
 						   | ScriptVerify.StrictEnc
 						   | ScriptVerify.NullFail
@@ -185,7 +186,16 @@ namespace NBitcoin.BIP322
 						   | ScriptVerify.P2SH
 						   | ScriptVerify.Witness
 						   | ScriptVerify.Taproot
-						   | ScriptVerify.MinimalIf;
+						   | ScriptVerify.MinimalIf
+						   | ScriptVerify.CheckLockTimeVerify
+						   | ScriptVerify.CheckSequenceVerify
+						   | ScriptVerify.NullDummy
+						   | ScriptVerify.WitnessPubkeyType
+						   | ScriptVerify.DiscourageUpgradableNops
+						   | ScriptVerify.DiscourageUpgradableWitnessProgram
+						   | ScriptVerify.DiscourageUpgradableTaprootVersion
+						   | ScriptVerify.DiscourageUpgradablePubKeyType
+						   | ScriptVerify.DiscourageOpSuccess;
 
 		public static bool TryParse(string str, Network network, [MaybeNullWhen(false)] out BIP322Signature result)
 		{
