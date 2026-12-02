@@ -27,6 +27,8 @@ namespace NBitcoin
 			{
 				non_witness_utxo = Parent.GetConsensusFactory().CreateTransaction();
 				non_witness_utxo.FromBytes(b);
+				if (non_witness_utxo.Outputs.Any(o => !IsValidMoney(o.Value)))
+					throw new FormatException("NonWitnessUtxo output amount is out of range");
 			}
 			if (map.TryRemove<byte[]>(PSBTConstants.PSBT_IN_WITNESS_UTXO, out b))
 			{
@@ -43,6 +45,8 @@ namespace NBitcoin
 				witness_utxo.ReadWrite(stream);
 				if (stream.Inner.Position != stream.Inner.Length)
 					throw new FormatException("Invalid PSBTInput. Unexpected trailing bytes in witness_utxo");
+				if (!IsValidMoney(witness_utxo.Value))
+					throw new FormatException("WitnessUtxo amount is out of range");
 			}
 
 			foreach (var kv in map.RemoveAll<byte[]>(PSBTConstants.PSBT_IN_PARTIAL_SIG))
@@ -64,7 +68,7 @@ namespace NBitcoin
 				if (b.Length != 4)
 					throw new FormatException("Invalid PSBTInput. SigHash Type is not 4 byte");
 				var value = Utils.ToUInt32(b, 0, true);
-				if (value is not (1 or 2 or 3 or 0 or 1 | 0x80 or 2 | 0x80 or 3 | 0x80 or 0 | 0x80))
+				if (!IsValidSigHash(value))
 					throw new FormatException($"Invalid PSBTInput Unknown SigHash Type {value}");
 				sighash_type = value;
 			}
@@ -148,6 +152,9 @@ namespace NBitcoin
 			}
 			set
 			{
+				if (value is not null && PrevOut.N < value.Outputs.Count &&
+					!IsValidMoney(value.Outputs[PrevOut.N].Value))
+					throw new ArgumentException("NonWitnessUtxo amount is out of range", nameof(value));
 				non_witness_utxo = value;
 				non_witness_utxo_check = null;
 			}
@@ -161,6 +168,8 @@ namespace NBitcoin
 			}
 			set
 			{
+				if (value is not null && !IsValidMoney(value.Value))
+					throw new ArgumentOutOfRangeException(nameof(value), "WitnessUtxo amount is out of range");
 				witness_utxo = value;
 			}
 		}
@@ -175,6 +184,8 @@ namespace NBitcoin
 			}
 			set
 			{
+				if (value is not null && !IsValidSigHash((uint)value.Value))
+					throw new ArgumentOutOfRangeException(nameof(value), "Invalid sighash type");
 				sighash_type = value is null ? null : ((uint)value.Value);
 			}
 		}
@@ -187,6 +198,8 @@ namespace NBitcoin
 			}
 			set
 			{
+				if (value is not null && !IsValidSigHash((uint)value.Value))
+					throw new ArgumentOutOfRangeException(nameof(value), "Invalid sighash type");
 				sighash_type = value is null ? null : ((uint)value.Value);
 			}
 		}
@@ -260,7 +273,7 @@ namespace NBitcoin
 					}
 				}
 			}
-			witness_utxo = coin.TxOut;
+			WitnessUtxo = coin.TxOut;
 			if (Parent.Settings.AutomaticUTXOTrimming)
 				this.TrySlimUTXO();
 			if (IsFinalized())
@@ -427,6 +440,7 @@ namespace NBitcoin
 		public IList<PSBTError> CheckSanity()
 		{
 			List<PSBTError> errors = new List<PSBTError>();
+			CheckSignatures(errors);
 			if (this.IsFinalized())
 			{
 				if (partial_sigs.Count != 0)
@@ -500,10 +514,30 @@ namespace NBitcoin
 				return false;
 			if (witness_utxo?.ScriptPubKey is not Script s)
 				return null;
-			var p2sh = s.IsScriptType(ScriptType.P2SH);
-			var needNonWitnessUTXO = p2sh && redeem_script is Script r && !r.IsScriptType(ScriptType.Witness);
-			needNonWitnessUTXO |= !p2sh && !s.IsScriptType(ScriptType.Witness);
-			return needNonWitnessUTXO;
+			if (s.IsScriptType(ScriptType.P2SH))
+				return GetRedeemScript() is not Script redeem || !redeem.IsScriptType(ScriptType.Witness);
+			return !s.IsScriptType(ScriptType.Witness);
+		}
+
+		void CheckSignatures(List<PSBTError> errors)
+		{
+			foreach (var sig in PartialSigs.Values)
+			{
+				var sigHash = NormalizeSigHash((uint)sig.SigHash);
+				if (!IsValidSigHash(sigHash) || (sighash_type is uint s && !SameSigHash(s, sigHash)))
+					errors.Add(new PSBTError(Index, "Partial signature does not match the declared sighash type"));
+			}
+			if (TaprootKeySignature is TaprootSignature taprootSig &&
+				(sighash_type is uint t && !SameSigHash(t, (uint)taprootSig.SigHash)))
+				errors.Add(new PSBTError(Index, "Taproot signature does not match the declared sighash type"));
+		}
+
+		internal void AssertSaneSignatures()
+		{
+			var errors = new List<PSBTError>();
+			CheckSignatures(errors);
+			if (errors.Count != 0)
+				throw new PSBTException(errors);
 		}
 
 		public void TrySign(IHDScriptPubKey accountHDScriptPubKey, IHDKey accountKey, RootedKeyPath? accountKeyPath)
@@ -711,8 +745,6 @@ namespace NBitcoin
 					return "NONE";
 				case 3:
 					return "SINGLE";
-				case 0x80:
-					return "DEFAULT|ANYONECANPAY";
 				case 1 | 0x80:
 					return "ALL|ANYONECANPAY";
 				case 2 | 0x80:
@@ -750,14 +782,14 @@ namespace NBitcoin
 		internal bool TryFinalizeInput(SigningOptions? signingOptions, [MaybeNullWhen(true)] out IList<PSBTError> errors)
 		{
 			errors = null;
-			if (IsFinalized())
-				return true;
 			var isSane = this.CheckSanity();
 			if (isSane.Count != 0)
 			{
 				errors = isSane;
 				return false;
 			}
+			if (IsFinalized())
+				return true;
 			if (witness_utxo == null && non_witness_utxo == null)
 			{
 				errors = new List<PSBTError>() { new PSBTError(Index, "Neither witness_utxo nor non_witness_output is set") };
@@ -849,7 +881,7 @@ namespace NBitcoin
 			{
 				ScriptVerify = scriptVerify
 			};
-			if (GetTransaction() is IHasForkId)
+			if (HasForkId)
 				eval.ScriptVerify |= NBitcoin.ScriptVerify.ForkId;
 			var txout = GetTxOut();
 			if (txout is null)
@@ -883,21 +915,17 @@ namespace NBitcoin
 				throw new ArgumentNullException(nameof(keyPair));
 			if (this.IsFinalized())
 				return;
+			AssertSaneSignatures();
 			signingOptions = Parent.GetSigningOptions(signingOptions);
+#if HAS_SPAN
+			var sigHash = keyPair is TaprootKeyPair ? (uint)signingOptions.TaprootSigHash : (uint)signingOptions.SigHash;
+#else
+			var sigHash = (uint)signingOptions.SigHash;
+#endif
+			CheckCompatibleSigHash(sigHash);
 			if (keyPair.PubKey is PubKey ecdsapk && PartialSigs.TryGetValue(ecdsapk, out var existingSig))
 			{
-#if HAS_SPAN
-				var sigHash = keyPair is TaprootKeyPair ? (uint)signingOptions.TaprootSigHash : (uint)signingOptions.SigHash;
-#else
-				var sigHash = (uint)signingOptions.SigHash;
-#endif
-				CheckCompatibleSigHash(sigHash);
-				var signature = PartialSigs[ecdsapk];
-
-				var existingSigHash = (uint)existingSig.SigHash;
-				if (GetTransaction() is IHasForkId)
-					existingSigHash = existingSigHash & ~(0x40u);
-				if (!SameSigHash(existingSigHash, sigHash))
+				if (!SameSigHash((uint)existingSig.SigHash, sigHash))
 					throw new InvalidOperationException("A signature with a different sighash is already in the partial sigs");
 				return;
 			}
@@ -943,24 +971,32 @@ namespace NBitcoin
 		{
 			if (a == b)
 				return true;
-			if (GetTransaction() is not IHasForkId)
+			if (!HasForkId)
 				return false;
 			a = ((uint)a & ~(0x40u));
 			b = ((uint)b & ~(0x40u));
 			return a == b;
 		}
+		static bool IsValidSigHash(uint sigHash) =>
+			sigHash is 0 or 1 or 2 or 3 or (1 | 0x80) or (2 | 0x80) or (3 | 0x80);
+
+		bool HasForkId => Parent.GetConsensusFactory().CreateTransaction() is IHasForkId;
+
+		uint NormalizeSigHash(uint sigHash) => HasForkId ? sigHash & ~0x40u : sigHash;
+
+		internal void CheckCompatibleSigHash(SigningOptions options, ICoin coin) =>
+			CheckCompatibleSigHash(coin.TxOut.ScriptPubKey.IsScriptType(ScriptType.Taproot) ? (uint)options.TaprootSigHash : (uint)options.SigHash);
+
 		private void CheckCompatibleSigHash(uint sigHash)
 		{
-			if (this.sighash_type is uint s && !SameSigHash(s,sigHash))
-				throw new InvalidOperationException($"The input assert the use of sighash {GetName(s)}");
+			if (!IsValidSigHash(NormalizeSigHash(sigHash)))
+				throw new InvalidOperationException($"Invalid sighash type {sigHash}");
+			if (this.sighash_type is uint s && !SameSigHash(s, sigHash))
+				throw new InvalidOperationException($"The input requires sighash {GetName(s)}");
 		}
 
 		/// <summary>
-		/// Check if this satisfies criteria for witness. if it does, delete non_witness_utxo
-		/// This is useful for following reasons.
-		/// 1. It will make a data smaller which is an obviously good thing.
-		/// 2. Future HW Wallet may not support non segwit tx and thus won't recognize non_witness_utxo
-		/// 3. To pass test in BIP174
+		/// Replace non_witness_utxo with witness_utxo for non-malleable inputs.
 		/// </summary>
 		public bool TrySlimUTXO()
 		{

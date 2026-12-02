@@ -554,7 +554,15 @@ namespace NBitcoin
 		/// <returns></returns>
 		public bool TryGetFee(out Money fee)
 		{
-			fee = this.GetGlobalTransaction(true).GetFee(GetAllCoins(true).ToArray());
+			var tx = GetGlobalTransaction(true);
+			var coins = GetAllCoins(true).ToArray();
+			if (tx.Outputs.Any(o => !PSBTCoin.IsValidMoney(o.Value)) ||
+				coins.Any(c => !PSBTCoin.IsValidMoney(c.TxOut.Value)))
+			{
+				fee = null!;
+				return false;
+			}
+			fee = tx.GetFee(coins);
 			return fee != null;
 		}
 
@@ -577,15 +585,15 @@ namespace NBitcoin
 		/// <returns>True if could get the estimated fee rate</returns>
 		public bool TryGetEstimatedFeeRate([MaybeNullWhen(false)] out FeeRate estimatedFeeRate)
 		{
-			if (IsAllFinalized())
-			{
-				estimatedFeeRate = ExtractTransaction().GetFeeRate(GetAllCoins(true).ToArray());
-				return estimatedFeeRate != null;
-			}
 			if (!TryGetFee(out var fee))
 			{
 				estimatedFeeRate = null;
 				return false;
+			}
+			if (IsAllFinalized())
+			{
+				estimatedFeeRate = ExtractTransaction().GetFeeRate(GetAllCoins(true).ToArray());
+				return estimatedFeeRate != null;
 			}
 			var transactionBuilder = CreateTransactionBuilder();
 			transactionBuilder.AddCoins(GetAllCoins(false));
@@ -733,7 +741,7 @@ namespace NBitcoin
 					&& !Network.Consensus.NeverNeedPreviousTxForSigning
 					&& !Settings.AllowUntrustedFeeCalculation)
 				{
-					if (c.IsMalleable && i.NonWitnessUtxo is null)
+					if (i.IsNonWitnessUTXOMissing() is true)
 						continue;
 				}
 				yield return c;
