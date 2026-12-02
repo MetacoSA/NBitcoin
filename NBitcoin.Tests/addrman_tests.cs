@@ -59,6 +59,7 @@ namespace NBitcoin.Tests
 			AddressManager addrman = new AddressManager();
 			addrman.DebugMode = true;
 			var localhost = new NetworkAddress(IPAddress.Parse("127.0.0.1"), 8333);
+			var originalTime = localhost.Time;
 			addrman.Add(localhost, IPAddress.Loopback);
 			Assert.NotNull(addrman.nKey);
 			Assert.True(addrman.nKey != new uint256(0));
@@ -69,12 +70,13 @@ namespace NBitcoin.Tests
 			addrman.Attempt(localhost);
 
 			var addr = addrman.Select();
-			Assert.False(addr.Ago < TimeSpan.FromSeconds(10.0));
+			Assert.Equal(originalTime, addr.Time);
 
-			addrman.Connected(localhost);
+			var connectedAt = originalTime.AddMinutes(21);
+			addrman.Connected(localhost, connectedAt);
 
 			addr = addrman.Select();
-			Assert.True(addr.Ago < TimeSpan.FromSeconds(1.0));
+			Assert.Equal(connectedAt, addr.Time);
 		}
 		[Fact]
 		[Trait("UnitTest", "UnitTest")]
