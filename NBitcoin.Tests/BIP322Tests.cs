@@ -251,6 +251,63 @@ namespace NBitcoin.Tests
 		}
 
 
+		[Theory]
+		[InlineData(OpcodeType.OP_CHECKLOCKTIMEVERIFY, 0u, 500000000u, 0u)]
+		[InlineData(OpcodeType.OP_CHECKSEQUENCEVERIFY, 2u, 0u, 1u)]
+		public void CanVerifyTimelockedFullProof(OpcodeType opcode, uint version, uint lockTime, uint sequence)
+		{
+			using var key = new Key();
+			var redeem = new Script(Op.GetPushOp(opcode == OpcodeType.OP_CHECKLOCKTIMEVERIFY ? lockTime : sequence),
+				opcode, OpcodeType.OP_DROP, Op.GetPushOp(key.PubKey.ToBytes()), OpcodeType.OP_CHECKSIG);
+			var address = redeem.WitHash.GetAddress(Network.Main);
+			var psbt = address.CreateBIP322PSBT("timelocked proof", version, lockTime, sequence);
+			var toSign = psbt.GetGlobalTransaction();
+			var hash = toSign.GetSignatureHash(redeem, 0, SigHash.All, psbt.Inputs[0].GetTxOut(), HashVersion.WitnessV0);
+			var signature = new TransactionSignature(key.Sign(hash), SigHash.All);
+			toSign.Inputs[0].WitScript = new WitScript(Op.GetPushOp(signature.ToBytes()), Op.GetPushOp(redeem.ToBytes()));
+
+			var proof = new BIP322Signature.Full(toSign, Network.Main);
+			Assert.True(address.VerifyBIP322("timelocked proof", proof));
+			Assert.True(address.VerifyBIP322("timelocked proof", proof.ToBase64()));
+			Assert.False(address.VerifyBIP322("different message", proof));
+
+			var tampered = toSign.Clone();
+			tampered.Version = version == 0 ? 2u : 0u;
+			Assert.False(address.VerifyBIP322("timelocked proof", new BIP322Signature.Full(tampered, Network.Main)));
+			tampered = toSign.Clone();
+			tampered.LockTime = lockTime == 0 ? 1u : 0u;
+			Assert.False(address.VerifyBIP322("timelocked proof", new BIP322Signature.Full(tampered, Network.Main)));
+			tampered = toSign.Clone();
+			tampered.Inputs[0].Sequence = sequence == 0 ? 1u : 0u;
+			Assert.False(address.VerifyBIP322("timelocked proof", new BIP322Signature.Full(tampered, Network.Main)));
+			tampered = toSign.Clone();
+			tampered.Inputs[0].PrevOut = new OutPoint(uint256.One, 0);
+			Assert.False(address.VerifyBIP322("timelocked proof", new BIP322Signature.Full(tampered, Network.Main)));
+		}
+
+		[Fact]
+		public void ProofOfFundsPreservesEachInputSequence()
+		{
+			using var key = new Key();
+			var address = key.GetAddress(ScriptPubKeyType.Segwit, Network.Main);
+			var coins = new[] { new Coin(new OutPoint(uint256.One, 0), new TxOut(Money.Coins(1), address)) };
+			var psbt = address.CreateBIP322PSBT("sequence proof", version: 2, sequence: 1, fundProofOutputs: coins);
+			var toSign = psbt.GetGlobalTransaction();
+			toSign.Inputs[1].Sequence = 2;
+			for (int i = 0; i < toSign.Inputs.Count; i++)
+			{
+				var hash = toSign.GetSignatureHash(key.PubKey.Hash.ScriptPubKey, i, SigHash.All, psbt.Inputs[i].GetTxOut(), HashVersion.WitnessV0);
+				var signature = new TransactionSignature(key.Sign(hash), SigHash.All);
+				toSign.Inputs[i].WitScript = new WitScript(Op.GetPushOp(signature.ToBytes()), Op.GetPushOp(key.PubKey.ToBytes()));
+			}
+			var proof = new BIP322Signature.Full(toSign, Network.Main);
+
+			Assert.True(address.VerifyBIP322("sequence proof", proof, coins));
+			Assert.False(address.VerifyBIP322("sequence proof", proof));
+			toSign.Inputs[1].Sequence = 1;
+			Assert.False(address.VerifyBIP322("sequence proof", proof, coins));
+		}
+
 		[Fact]
 		public void CanDoProofOfFunds()
 		{

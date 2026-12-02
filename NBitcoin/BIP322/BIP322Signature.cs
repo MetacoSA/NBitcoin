@@ -339,7 +339,6 @@ namespace NBitcoin.BIP322
 			internal static bool IsValid(Transaction tx) =>
 				   tx.Outputs.Count == 1 &&
 				   tx.Inputs.Count > 0 &&
-				   tx.Inputs[0].Sequence == 0 &&
 				   tx.Outputs[0].Value == Money.Zero &&
 				   tx.Outputs[0].ScriptPubKey == OpReturn;
 

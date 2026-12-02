@@ -49,18 +49,23 @@ namespace NBitcoin
 					return false;
 				}
 			}
-			else if (signature is BIP322Signature.Full { SignedTransaction: var toSign } full)
+			else if (signature is BIP322Signature.Full { SignedTransaction: var toSign })
 			{
+				if (!BIP322Signature.Full.IsValid(toSign))
+					return false;
 				fundProofOutputs ??= Array.Empty<Coin>();
 				var toSignPSBT = CreateBIP322PSBT(message, fundProofOutputs: fundProofOutputs);
-				toSignPSBT.AddCoins(fundProofOutputs);
+				if (toSign.Inputs.Count != toSignPSBT.Inputs.Count)
+					return false;
 				for (int i = 0; i < toSignPSBT.Inputs.Count; i++)
 				{
-					toSignPSBT.Inputs[i].FinalScriptWitness = toSign.Inputs[i].WitScript;
-					toSignPSBT.Inputs[i].FinalScriptSig = toSign.Inputs[i].ScriptSig;
+					if (toSign.Inputs[i].PrevOut != toSignPSBT.Inputs[i].PrevOut)
+						return false;
 				}
-				var txData = toSignPSBT.PrecomputeTransactionData();
-				return toSignPSBT.Inputs.Select(i => i.VerifyScript(txData, out _)).All(o => o);
+				// Verify the supplied transaction, retaining its signed version, locktime and sequences.
+				var validator = toSign.CreateValidator(toSignPSBT.Inputs.Select(i => i.GetTxOut()!).ToArray());
+				validator.ScriptVerify = BIP322Signature.BIP322ScriptVerify;
+				return validator.ValidateInputs().All(i => i.Error is null);
 			}
 			return false;
 		}
