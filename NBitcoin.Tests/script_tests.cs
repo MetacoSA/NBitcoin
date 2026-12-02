@@ -106,6 +106,33 @@ namespace NBitcoin.Tests
 			Assert.Equal(expectedError, error);
 		}
 
+#if HAS_SPAN
+		[Fact]
+		[Trait("UnitTest", "UnitTest")]
+		public void ConsensusVerifiesTaprootKeySpend()
+		{
+			using var key = new Key(Enumerable.Repeat((byte)1, 32).ToArray());
+			var crediting = CreateCreditingTransaction(key.PubKey.GetTaprootFullPubKey().ScriptPubKey, Money.Coins(1));
+			var spending = CreateSpendingTransaction(WitScript.Empty, Script.Empty, crediting);
+			var spentOutput = crediting.Outputs[0];
+			var precomputed = spending.PrecomputeTransactionData(new[] { spentOutput });
+			var input = spending.Inputs.FindIndexedInput(0);
+
+			Assert.False(input.VerifyScript(spentOutput, ScriptVerify.Consensus, precomputed, out var error));
+			Assert.Equal(ScriptError.WitnessProgramEmpty, error);
+
+			var hash = spending.GetSignatureHashTaproot(precomputed, new TaprootExecutionData(0));
+			var signature = key.SignTaprootKeySpend(hash, TaprootSigHash.Default);
+			input.WitScript = new WitScript(Op.GetPushOp(signature.ToBytes()));
+			Assert.True(input.VerifyScript(spentOutput, ScriptVerify.Consensus, precomputed, out error));
+			Assert.Equal(ScriptError.OK, error);
+
+			input.WitScript = new WitScript(Op.GetPushOp(new byte[64]));
+			Assert.False(input.VerifyScript(spentOutput, ScriptVerify.Consensus, precomputed, out error));
+			Assert.Equal(ScriptError.SchnorrSig, error);
+		}
+#endif
+
 		[Fact]
 		[Trait("UnitTest", "UnitTest")]
 		public void BIP65_tests()

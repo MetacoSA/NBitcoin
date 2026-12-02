@@ -189,6 +189,7 @@ namespace NBitcoin
 			| ScriptVerify.CheckLockTimeVerify
 			| ScriptVerify.CheckSequenceVerify
 			| ScriptVerify.Witness
+			| ScriptVerify.Taproot
 	}
 
 	/// <summary>
