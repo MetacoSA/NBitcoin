@@ -269,6 +269,16 @@ namespace NBitcoin.WalletPolicies
 			}
 			if (uint.TryParse(match.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v))
 			{
+				// Both after(k) and older(k) require 1 <= k < 2^31 (see the miniscript
+				// spec and Bitcoin Core's miniscript parser, which rejects k < 1 or
+				// k >= 0x80000000). older(k) already enforces this through
+				// RelativeLocktime, but after(k) relied on this parser alone, so
+				// reject out-of-range literals here to validate both consistently.
+				if (v == 0 || v >= 0x80000000U)
+				{
+					error = new MiniscriptError.LocktimeExpected(ctx.Offset);
+					return false;
+				}
 				ctx.Advance(match.Length);
 				var locktime = new LockTime(v);
 				node = new Value.LockTimeValue(locktime);
