@@ -242,7 +242,7 @@ namespace NBitcoin.WalletPolicies
 		{
 			node = null;
 			error = null;
-			var match = Regex.Match(ctx.Remaining, @"^[a-f0-9]{17,}");
+			var match = Regex.Match(ctx.Remaining, @"^[a-fA-F0-9]{17,}");
 			if (match.Success && match.Length == requiredBytes * 2)
 			{
 				ctx.Advance(match.Length);
@@ -339,7 +339,7 @@ namespace NBitcoin.WalletPolicies
 			node = null;
 			error = null;
 			ctx.SkipSpaces();
-			var key = Regex.Match(ctx.Remaining, @"^[a-f0-9]+");
+			var key = Regex.Match(ctx.Remaining, @"^[a-fA-F0-9]+");
 			if (key is { Success: true, Length: (33 * 2 or (65 * 2) or 32 * 2) })
 			{
 				ctx.Advance(key.Length);
