@@ -657,7 +657,7 @@ namespace NBitcoin.WalletPolicies
 			internal static bool TryParse(ParsingContext ctx, [MaybeNullWhen(false)] out MiniscriptNode node)
 			{
 				node = null;
-				var match = Regex.Match(ctx.Remaining, @"^\[([a-f0-9'h/]+)\]([123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz]{100,})");
+				var match = Regex.Match(ctx.Remaining, @"^\[([a-fA-F0-9'h/]+)\]([123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz]{100,})");
 				if (!match.Success)
 					return false;
 				if (!RootedKeyPath.TryParse(match.Groups[1].Value, out RootedKeyPath rootedKeyPath))

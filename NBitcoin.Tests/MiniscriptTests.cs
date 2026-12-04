@@ -135,6 +135,38 @@ namespace NBitcoin.Tests
 		}
 
 		[Theory]
+		// Hex is case-insensitive in descriptors (Bitcoin Core and rust-miniscript accept
+		// uppercase digits), so these must parse; they are printed back in lowercase.
+		[InlineData("pk(021668C18319CA953898F6346E42D16679ED721506814082D3851A6C26E104D233)")]
+		[InlineData("sha256(E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855)")]
+		[InlineData("hash160(B472A266D0BD89C13706A4132CCFB16F7C3B9FCB)")]
+		public void AcceptsUppercaseHex(string miniscript)
+		{
+			var settings = new MiniscriptParsingSettings(Network.Main, KeyType.Classic);
+			var parsed = Miniscript.Parse(miniscript, settings);
+			Assert.Equal(miniscript.ToLowerInvariant(), parsed.ToString());
+		}
+
+		[Theory]
+		[InlineData("tr(F9308A019258C31049344F85F89D5229B531C845836F99B08601F113BCE036F9)")]
+		[InlineData("tr(f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9,pk(F9308A019258C31049344F85F89D5229B531C845836F99B08601F113BCE036F9))")]
+		[InlineData("wsh(pk(021668C18319CA953898F6346E42D16679ED721506814082D3851A6C26E104D233))")]
+		public void AcceptsUppercaseHexInDescriptors(string descriptor)
+		{
+			var settings = new MiniscriptParsingSettings(Network.Main) { Dialect = MiniscriptDialect.BIP388, AllowedParameters = ParameterTypeFlags.None };
+			var parsed = Miniscript.Parse(descriptor, settings);
+			Assert.Equal(descriptor.ToLowerInvariant(), parsed.ToString());
+		}
+
+		[Fact]
+		public void AcceptsUppercaseFingerprintInKeyOrigin()
+		{
+			var settings = new MiniscriptParsingSettings(Network.RegTest) { Dialect = MiniscriptDialect.BIP388, AllowedParameters = ParameterTypeFlags.None };
+			var parsed = Miniscript.Parse("wpkh([D4AB66F1/48'/1'/0'/2']tpubDEXYN145WM4rVKtcWpySBYiVQ229pmrnyAGJT14BBh2QJr7ABJswchDicZfFaauLyXhDad1nCoCZQEwAW87JPotP93ykC9WJvoASnBjYBxW/**)", settings);
+			Assert.Equal("wpkh([d4ab66f1/48'/1'/0'/2']tpubDEXYN145WM4rVKtcWpySBYiVQ229pmrnyAGJT14BBh2QJr7ABJswchDicZfFaauLyXhDad1nCoCZQEwAW87JPotP93ykC9WJvoASnBjYBxW/**)", parsed.ToString());
+		}
+
+		[Theory]
 		[InlineData(0U)]
 		[InlineData(0x80000000U)]
 		public void RejectsInvalidOlderSequenceReplacement(uint sequence)
