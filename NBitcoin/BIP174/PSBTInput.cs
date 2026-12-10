@@ -27,7 +27,7 @@ namespace NBitcoin
 			{
 				non_witness_utxo = Parent.GetConsensusFactory().CreateTransaction();
 				non_witness_utxo.FromBytes(b);
-				if (non_witness_utxo.Outputs.Any(o => !IsValidMoney(o.Value)))
+				if (non_witness_utxo.Outputs.Any(o => !IsValidMoney(o.Value, Parent.Network)))
 					throw new FormatException("NonWitnessUtxo output amount is out of range");
 			}
 			if (map.TryRemove<byte[]>(PSBTConstants.PSBT_IN_WITNESS_UTXO, out b))
@@ -45,7 +45,7 @@ namespace NBitcoin
 				witness_utxo.ReadWrite(stream);
 				if (stream.Inner.Position != stream.Inner.Length)
 					throw new FormatException("Invalid PSBTInput. Unexpected trailing bytes in witness_utxo");
-				if (!IsValidMoney(witness_utxo.Value))
+				if (!IsValidMoney(witness_utxo.Value, Parent.Network))
 					throw new FormatException("WitnessUtxo amount is out of range");
 			}
 
@@ -153,7 +153,7 @@ namespace NBitcoin
 			set
 			{
 				if (value is not null && PrevOut.N < value.Outputs.Count &&
-					!IsValidMoney(value.Outputs[PrevOut.N].Value))
+					!IsValidMoney(value.Outputs[PrevOut.N].Value, Parent.Network))
 					throw new ArgumentException("NonWitnessUtxo amount is out of range", nameof(value));
 				non_witness_utxo = value;
 				non_witness_utxo_check = null;
@@ -168,7 +168,7 @@ namespace NBitcoin
 			}
 			set
 			{
-				if (value is not null && !IsValidMoney(value.Value))
+				if (value is not null && !IsValidMoney(value.Value, Parent.Network))
 					throw new ArgumentOutOfRangeException(nameof(value), "WitnessUtxo amount is out of range");
 				witness_utxo = value;
 			}

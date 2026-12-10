@@ -556,13 +556,22 @@ namespace NBitcoin
 		{
 			var tx = GetGlobalTransaction(true);
 			var coins = GetAllCoins(true).ToArray();
-			if (tx.Outputs.Any(o => !PSBTCoin.IsValidMoney(o.Value)) ||
-				coins.Any(c => !PSBTCoin.IsValidMoney(c.TxOut.Value)))
+			if (tx.Outputs.Any(o => !PSBTCoin.IsValidMoney(o.Value, Network)) ||
+				coins.Any(c => !PSBTCoin.IsValidMoney(c.TxOut.Value, Network)))
 			{
 				fee = null!;
 				return false;
 			}
-			fee = tx.GetFee(coins);
+			try
+			{
+				fee = tx.GetFee(coins);
+			}
+			catch (OverflowException)
+			{
+				// Off Bitcoin, amounts are not bounded by 21 million coins, so their sum can overflow.
+				fee = null!;
+				return false;
+			}
 			return fee != null;
 		}
 

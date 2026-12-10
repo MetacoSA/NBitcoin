@@ -12,10 +12,15 @@ namespace NBitcoin
 {
 	public abstract class PSBTCoin
 	{
-		internal const long MaxMoney = 21_000_000L * Money.COIN;
+		// 21 million coins is Bitcoin's supply, not a bound of other chains (Dogecoin outputs exceed it),
+		// so the upper bound only applies to Bitcoin's own networks. Amounts are never negative.
+		internal const long BitcoinMaxMoney = 21_000_000L * Money.COIN;
 
-		internal static bool IsValidMoney(Money? value) =>
-			value is not null && value.Satoshi >= 0 && value.Satoshi <= MaxMoney;
+		internal static long GetMaxMoney(Network network) =>
+			network.NetworkSet == Bitcoin.Instance ? BitcoinMaxMoney : long.MaxValue;
+
+		internal static bool IsValidMoney(Money? value, Network network) =>
+			value is not null && value.Satoshi >= 0 && value.Satoshi <= GetMaxMoney(network);
 
 		protected HDKeyPathKVMap hd_keypaths = new HDKeyPathKVMap(PubKeyComparer.Instance);
 		protected HDTaprootKeyPathKVMap hd_taprootkeypaths = new HDTaprootKeyPathKVMap(Comparer<NBitcoin.TaprootPubKey>.Default);

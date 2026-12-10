@@ -8,15 +8,16 @@ namespace NBitcoin.Tests
 	{
 		const long MaxMoney = 21_000_000L * Money.COIN;
 
-		static PSBT CreatePSBT(Key key, Script script, PSBTVersion version = PSBTVersion.PSBTv0)
+		static PSBT CreatePSBT(Key key, Script script, PSBTVersion version = PSBTVersion.PSBTv0, Network network = null)
 		{
-			var funding = Network.Main.CreateTransaction();
+			network ??= Network.Main;
+			var funding = network.CreateTransaction();
 			funding.Inputs.Add(OutPoint.Zero);
 			funding.Outputs.Add(Money.Coins(1), script);
-			var spending = Network.Main.CreateTransaction();
+			var spending = network.CreateTransaction();
 			spending.Inputs.Add(funding, 0);
 			spending.Outputs.Add(Money.Coins(0.5m), key.PubKey.Hash.ScriptPubKey);
-			var psbt = PSBT.FromTransaction(spending, Network.Main, version);
+			var psbt = PSBT.FromTransaction(spending, network, version);
 			psbt.Settings.AutomaticUTXOTrimming = false;
 			psbt.AddTransactions(funding);
 			return psbt;
@@ -132,6 +133,212 @@ namespace NBitcoin.Tests
 			var spending = psbt.GetGlobalTransaction();
 			spending.Outputs[0].Value = Money.Satoshis(amount);
 			Assert.Equal(amount, PSBT.FromTransaction(spending, Network.Main).Outputs[0].Value.Satoshi);
+		}
+
+		// 21 million coins is Bitcoin's supply. Other chains, such as Dogecoin, have outputs
+		// above it, so only Bitcoin's networks refuse such amounts.
+		const long OverBitcoinSupply = 25_000_000L * Money.COIN;
+
+		static Network[] BitcoinNetworks => new[]
+		{
+			Bitcoin.Instance.Mainnet, Bitcoin.Instance.Testnet, Bitcoin.Instance.Testnet4,
+			Bitcoin.Instance.Regtest, Bitcoin.Instance.Signet, Bitcoin.Instance.Mutinynet
+		};
+
+		static Network[] DogecoinNetworks => new[]
+		{
+			Altcoins.Dogecoin.Instance.Mainnet, Altcoins.Dogecoin.Instance.Testnet, Altcoins.Dogecoin.Instance.Regtest
+		};
+
+		static PSBT CreatePSBT(Network network, Key key, PSBTVersion version, Money spent, Money sibling, Money paid)
+		{
+			var funding = network.CreateTransaction();
+			funding.Inputs.Add(OutPoint.Zero);
+			funding.Outputs.Add(spent, key.PubKey.Hash.ScriptPubKey);
+			funding.Outputs.Add(sibling, key.PubKey.ScriptPubKey);
+			var spending = network.CreateTransaction();
+			spending.Inputs.Add(funding, 0);
+			spending.Outputs.Add(paid, key.PubKey.Hash.ScriptPubKey);
+			var psbt = PSBT.FromTransaction(spending, network, version);
+			psbt.Settings.AutomaticUTXOTrimming = false;
+			psbt.AddTransactions(funding);
+			return psbt;
+		}
+
+		[Theory]
+		[InlineData(PSBTVersion.PSBTv0)]
+		[InlineData(PSBTVersion.PSBTv2)]
+		public void OtherNetworksParseNonWitnessUtxoWithLargeSibling(PSBTVersion version)
+		{
+			using var key = new Key();
+			foreach (var network in DogecoinNetworks)
+			{
+				var psbt = CreatePSBT(network, key, version, Money.Coins(100), Money.Satoshis(OverBitcoinSupply), Money.Coins(99));
+				var loaded = PSBT.Load(psbt.ToBytes(), network);
+				Assert.Equal(OverBitcoinSupply, loaded.Inputs[0].NonWitnessUtxo.Outputs[1].Value.Satoshi);
+				Assert.Equal(Money.Coins(1), loaded.GetFee());
+			}
+		}
+
+		[Theory]
+		[InlineData(PSBTVersion.PSBTv0)]
+		[InlineData(PSBTVersion.PSBTv2)]
+		public void OtherNetworksSetLargeNonWitnessUtxo(PSBTVersion version)
+		{
+			using var key = new Key();
+			var network = Altcoins.Dogecoin.Instance.Mainnet;
+			var psbt = CreatePSBT(network, key, version, Money.Coins(100), Money.Coins(1), Money.Coins(99));
+			var funding = psbt.Inputs[0].NonWitnessUtxo;
+			funding.Outputs[0].Value = Money.Satoshis(OverBitcoinSupply);
+			psbt.Inputs[0].NonWitnessUtxo = null;
+			psbt.Inputs[0].NonWitnessUtxo = funding;
+			Assert.Equal(OverBitcoinSupply, psbt.Inputs[0].NonWitnessUtxo.Outputs[0].Value.Satoshi);
+		}
+
+		[Theory]
+		[InlineData(PSBTVersion.PSBTv0)]
+		[InlineData(PSBTVersion.PSBTv2)]
+		public void OtherNetworksSetLargeWitnessUtxo(PSBTVersion version)
+		{
+			using var key = new Key();
+			var network = Altcoins.Dogecoin.Instance.Mainnet;
+			var psbt = CreatePSBT(network, key, version, Money.Coins(100), Money.Coins(1), Money.Coins(99));
+			psbt.Inputs[0].WitnessUtxo = new TxOut(Money.Satoshis(OverBitcoinSupply), key.PubKey.Hash.ScriptPubKey);
+			Assert.Equal(OverBitcoinSupply, psbt.Inputs[0].WitnessUtxo.Value.Satoshi);
+		}
+
+		[Theory]
+		[InlineData(PSBTVersion.PSBTv0)]
+		[InlineData(PSBTVersion.PSBTv2)]
+		public void OtherNetworksParseLargeWitnessUtxo(PSBTVersion version)
+		{
+			using var key = new Key();
+			foreach (var network in DogecoinNetworks)
+			{
+				var psbt = CreatePSBT(network, key, version, Money.Coins(100), Money.Coins(1), Money.Coins(99));
+				psbt.Inputs[0].NonWitnessUtxo = null;
+				var large = new TxOut(Money.Satoshis(OverBitcoinSupply), key.PubKey.Hash.ScriptPubKey);
+				psbt.Inputs[0].Unknown.Add(new byte[] { PSBTConstants.PSBT_IN_WITNESS_UTXO }, large.ToBytes());
+				Assert.Equal(OverBitcoinSupply, PSBT.Load(psbt.ToBytes(), network).Inputs[0].WitnessUtxo.Value.Satoshi);
+			}
+		}
+
+		[Theory]
+		[InlineData(PSBTVersion.PSBTv0)]
+		[InlineData(PSBTVersion.PSBTv2)]
+		public void OtherNetworksAcceptLargeOutputs(PSBTVersion version)
+		{
+			using var key = new Key();
+			foreach (var network in DogecoinNetworks)
+			{
+				var spent = Money.Satoshis(OverBitcoinSupply) + Money.Coins(1);
+				var psbt = CreatePSBT(network, key, version, spent, Money.Coins(1), Money.Satoshis(OverBitcoinSupply));
+				var loaded = PSBT.Load(psbt.ToBytes(), network);
+				Assert.Equal(OverBitcoinSupply, loaded.Outputs[0].Value.Satoshi);
+				Assert.True(loaded.TryGetFee(out var fee));
+				Assert.Equal(Money.Coins(1), fee);
+				loaded.Outputs[0].Value = spent;
+				Assert.Equal(spent, PSBT.Load(loaded.ToBytes(), network).Outputs[0].Value);
+			}
+		}
+
+		[Theory]
+		[InlineData(PSBTVersion.PSBTv0)]
+		[InlineData(PSBTVersion.PSBTv2)]
+		public void OtherNetworksStillRejectNegativeAmounts(PSBTVersion version)
+		{
+			using var key = new Key();
+			var network = Altcoins.Dogecoin.Instance.Mainnet;
+			var negative = new TxOut(Money.Satoshis(-1), key.PubKey.Hash.ScriptPubKey);
+
+			var psbt = CreatePSBT(network, key, version, Money.Coins(100), Money.Coins(1), Money.Coins(99));
+			Assert.Throws<ArgumentOutOfRangeException>(() => psbt.Inputs[0].WitnessUtxo = negative);
+			Assert.Throws<ArgumentOutOfRangeException>(() => psbt.Outputs[0].Value = negative.Value);
+			var funding = psbt.Inputs[0].NonWitnessUtxo;
+			funding.Outputs[0].Value = negative.Value;
+			psbt.Inputs[0].NonWitnessUtxo = null;
+			Assert.Throws<ArgumentException>(() => psbt.Inputs[0].NonWitnessUtxo = funding);
+			psbt.Inputs[0].Unknown.Add(new byte[] { PSBTConstants.PSBT_IN_WITNESS_UTXO }, negative.ToBytes());
+			Assert.Throws<FormatException>(() => PSBT.Load(psbt.ToBytes(), network));
+
+			psbt = CreatePSBT(network, key, version, Money.Coins(100), negative.Value, Money.Coins(99));
+			Assert.Throws<FormatException>(() => PSBT.Load(psbt.ToBytes(), network));
+
+			Assert.Throws<FormatException>(() => CreatePSBT(network, key, version, Money.Coins(100), Money.Coins(1), negative.Value));
+		}
+
+		[Fact]
+		public void OtherNetworksDoNotOverflowTotals()
+		{
+			using var key = new Key();
+			var network = Altcoins.Dogecoin.Instance.Mainnet;
+			var script = key.PubKey.Hash.ScriptPubKey;
+			// Two of these sum past long.MaxValue even after a 1 coin output is subtracted.
+			var half = Money.Satoshis(long.MaxValue / 2 + 10 * Money.COIN);
+
+			var funding1 = network.CreateTransaction();
+			funding1.Inputs.Add(OutPoint.Zero);
+			funding1.Outputs.Add(half, script);
+			var funding2 = network.CreateTransaction();
+			funding2.Inputs.Add(new OutPoint(uint256.One, 0));
+			funding2.Outputs.Add(half, script);
+			var spending = network.CreateTransaction();
+			spending.Inputs.Add(funding1, 0);
+			spending.Inputs.Add(funding2, 0);
+			spending.Outputs.Add(Money.Coins(1), script);
+			var psbt = PSBT.FromTransaction(spending, network);
+			psbt.Settings.AutomaticUTXOTrimming = false;
+			psbt.AddTransactions(funding1, funding2);
+			Assert.False(psbt.TryGetFee(out _));
+
+			spending.Outputs.Clear();
+			spending.Outputs.Add(half, script);
+			spending.Outputs.Add(half, script);
+			Assert.Throws<FormatException>(() => PSBT.FromTransaction(spending, network, PSBTVersion.PSBTv2));
+		}
+
+		[Theory]
+		[InlineData(PSBTVersion.PSBTv0)]
+		[InlineData(PSBTVersion.PSBTv2)]
+		public void BitcoinNetworksStillRefuseAmountsOverBitcoinSupply(PSBTVersion version)
+		{
+			using var key = new Key();
+			var dogecoin = Altcoins.Dogecoin.Instance.Mainnet;
+			var script = key.PubKey.Hash.ScriptPubKey;
+			var large = Money.Satoshis(OverBitcoinSupply);
+
+			// Dogecoin transactions serialize as Bitcoin ones, so the same bytes reach each Bitcoin parse site.
+			var sibling = CreatePSBT(dogecoin, key, version, Money.Coins(100), large, Money.Coins(99)).ToBytes();
+			var withWitness = CreatePSBT(dogecoin, key, version, Money.Coins(100), Money.Coins(1), Money.Coins(99));
+			withWitness.Inputs[0].NonWitnessUtxo = null;
+			withWitness.Inputs[0].Unknown.Add(new byte[] { PSBTConstants.PSBT_IN_WITNESS_UTXO }, new TxOut(large, script).ToBytes());
+			var witness = withWitness.ToBytes();
+			var withOutput = CreatePSBT(dogecoin, key, PSBTVersion.PSBTv0, Money.Coins(100), Money.Coins(1), Money.Coins(99));
+			withOutput.GetGlobalTransaction(true).Outputs[0].Value = large;
+			var output = withOutput.ToBytes();
+
+			foreach (var network in BitcoinNetworks)
+			{
+				Assert.Throws<FormatException>(() => PSBT.Load(sibling, network));
+				Assert.Throws<FormatException>(() => PSBT.Load(witness, network));
+				Assert.Throws<FormatException>(() => PSBT.Load(output, network));
+
+				var psbt = CreatePSBT(key, script, version, network);
+				Assert.Throws<ArgumentOutOfRangeException>(() => psbt.Inputs[0].WitnessUtxo = new TxOut(large, script));
+				Assert.Throws<ArgumentOutOfRangeException>(() => psbt.Outputs[0].Value = large);
+				var funding = psbt.Inputs[0].NonWitnessUtxo;
+				funding.Outputs[0].Value = large;
+				psbt.Inputs[0].NonWitnessUtxo = null;
+				Assert.Throws<ArgumentException>(() => psbt.Inputs[0].NonWitnessUtxo = funding);
+
+				var spending = psbt.GetGlobalTransaction();
+				spending.Outputs[0].Value = large;
+				Assert.Throws<FormatException>(() => PSBT.FromTransaction(spending, network, version));
+				spending.Outputs[0].Value = Money.Satoshis(MaxMoney);
+				spending.Outputs.Add(Money.Satoshis(1), script);
+				if (version == PSBTVersion.PSBTv2)
+					Assert.Throws<FormatException>(() => PSBT.FromTransaction(spending, network, version));
+			}
 		}
 
 		[Theory]
