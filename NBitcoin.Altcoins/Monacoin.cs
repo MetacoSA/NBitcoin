@@ -95,6 +95,7 @@ namespace NBitcoin.Altcoins
 			builder.SetConsensus(new Consensus()
 			{
 				SubsidyHalvingInterval = 1051200,
+				MaxSupply = Money.Coins(105_120_000m), // https://github.com/monacoinproject/monacoin/blob/master/src/amount.h
 				MajorityEnforceBlockUpgrade = 750,//TODO
 				MajorityRejectBlockOutdated = 950,//TODO
 				MajorityWindow = 10080,
@@ -141,6 +142,7 @@ namespace NBitcoin.Altcoins
 			builder.SetConsensus(new Consensus()
 			{
 				SubsidyHalvingInterval = 1052100,
+				MaxSupply = Money.Coins(105_120_000m),
 				MajorityEnforceBlockUpgrade = 51,//TODO:
 				MajorityRejectBlockOutdated = 75,//TODO
 				MajorityWindow = 1000,//TODO
@@ -186,6 +188,7 @@ namespace NBitcoin.Altcoins
 			builder.SetConsensus(new Consensus()
 			{
 				SubsidyHalvingInterval = 150,
+				MaxSupply = Money.Coins(105_120_000m),
 				MajorityEnforceBlockUpgrade = 51,//TODO
 				MajorityRejectBlockOutdated = 75,//TODO
 				MajorityWindow = 144,//TODO

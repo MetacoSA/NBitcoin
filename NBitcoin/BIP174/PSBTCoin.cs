@@ -12,10 +12,7 @@ namespace NBitcoin
 {
 	public abstract class PSBTCoin
 	{
-		internal const long MaxMoney = 21_000_000L * Money.COIN;
-
-		internal static bool IsValidMoney(Money? value) =>
-			value is not null && value.Satoshi >= 0 && value.Satoshi <= MaxMoney;
+		internal bool IsValidMoney(Money? value) => Parent.IsValidMoney(value);
 
 		protected HDKeyPathKVMap hd_keypaths = new HDKeyPathKVMap(PubKeyComparer.Instance);
 		protected HDTaprootKeyPathKVMap hd_taprootkeypaths = new HDTaprootKeyPathKVMap(Comparer<NBitcoin.TaprootPubKey>.Default);

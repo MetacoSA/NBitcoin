@@ -547,6 +547,9 @@ namespace NBitcoin
 			return this;
 		}
 
+		internal bool IsValidMoney(Money? value) =>
+			value is not null && value.Satoshi >= 0 && value <= Network.Consensus.MaxSupply;
+
 		/// <summary>
 		/// Returns the fee of the transaction being signed
 		/// </summary>
@@ -556,13 +559,21 @@ namespace NBitcoin
 		{
 			var tx = GetGlobalTransaction(true);
 			var coins = GetAllCoins(true).ToArray();
-			if (tx.Outputs.Any(o => !PSBTCoin.IsValidMoney(o.Value)) ||
-				coins.Any(c => !PSBTCoin.IsValidMoney(c.TxOut.Value)))
+			if (tx.Outputs.Any(o => !IsValidMoney(o.Value)) ||
+				coins.Any(c => !IsValidMoney(c.TxOut.Value)))
 			{
 				fee = null!;
 				return false;
 			}
-			fee = tx.GetFee(coins);
+			try
+			{
+				fee = tx.GetFee(coins);
+			}
+			catch (OverflowException)
+			{
+				fee = null!;
+				return false;
+			}
 			return fee != null;
 		}
 

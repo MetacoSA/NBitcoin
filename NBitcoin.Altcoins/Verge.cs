@@ -90,6 +90,8 @@ namespace NBitcoin.Altcoins
 			builder.SetConsensus(new Consensus()
 			{
 				SubsidyHalvingInterval = 500000,
+				// XVG uses six decimal places: https://github.com/vergecurrency/verge/blob/master/src/amount.h
+				MaxSupply = Money.Satoshis(16_555_000_000L * 1_000_000),
 				MajorityEnforceBlockUpgrade = 1500,
 				MajorityRejectBlockOutdated = 1900,
 				MajorityWindow = 200,
@@ -136,6 +138,7 @@ namespace NBitcoin.Altcoins
 			builder.SetConsensus(new Consensus()
 			{
 				SubsidyHalvingInterval = 210000,
+				MaxSupply = Money.Satoshis(16_555_000_000L * 1_000_000),
 				MajorityEnforceBlockUpgrade = 501,
 				MajorityRejectBlockOutdated = 750,
 				MajorityWindow = 1000,
@@ -180,6 +183,7 @@ namespace NBitcoin.Altcoins
 			builder.SetConsensus(new Consensus()
 			{
 				SubsidyHalvingInterval = 150,
+				MaxSupply = Money.Satoshis(16_555_000_000L * 1_000_000),
 				MajorityEnforceBlockUpgrade = 750,
 				MajorityRejectBlockOutdated = 950,
 				MajorityWindow = 144,

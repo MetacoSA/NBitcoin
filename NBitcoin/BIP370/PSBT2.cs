@@ -196,7 +196,7 @@ public class PSBT2 : PSBT
 		long total = 0;
 		foreach (var output in Outputs.Cast<PSBT2Output>())
 		{
-			if (output.Value.Satoshi > PSBT2Output.MaxMoney - total)
+			if (output.Value.Satoshi > Network.Consensus.MaxSupply.Satoshi - total)
 				throw new InvalidOperationException("PSBT v2 output total is out of range");
 			total += output.Value.Satoshi;
 		}

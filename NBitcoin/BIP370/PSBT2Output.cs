@@ -14,7 +14,7 @@ public class PSBT2Output : PSBTOutput
 	{
 		if (map.TryRemove<long>(PSBT2Constants.PSBT_OUT_AMOUNT, out var vl))
 		{
-			if (vl < 0 || vl > MaxMoney)
+			if (vl < 0 || vl > Parent.Network.Consensus.MaxSupply.Satoshi)
 				throw new FormatException("PSBT v2 output amount is out of range");
 			Value = new Money(vl);
 		}
@@ -34,7 +34,7 @@ public class PSBT2Output : PSBTOutput
 		{
 			if (value is null)
 				throw new ArgumentNullException(nameof(value));
-			if (value.Satoshi < 0 || value.Satoshi > MaxMoney)
+			if (!IsValidMoney(value))
 				throw new ArgumentOutOfRangeException(nameof(value), "PSBT v2 output amount is out of range");
 			_Value = value;
 		}

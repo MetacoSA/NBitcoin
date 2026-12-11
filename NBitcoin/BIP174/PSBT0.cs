@@ -83,7 +83,7 @@ public class PSBT0 : PSBT
 		if (!maps.Global.TryRemove<byte[]>(PSBTConstants.PSBT_GLOBAL_UNSIGNED_TX, out var txBytes))
 			throw new FormatException("Invalid PSBT. No global TX");
 		tx = Transaction.Load(txBytes, network);
-		if (tx.Outputs.Any(o => !PSBTCoin.IsValidMoney(o.Value)))
+		if (tx.Outputs.Any(o => !IsValidMoney(o.Value)))
 			throw new FormatException("PSBT v0 output amount is out of range");
 		tx.PrecomputeHash(true, true);
 		if (tx.Inputs.Any(txin => txin.ScriptSig != Script.Empty || txin.WitScript != WitScript.Empty))
