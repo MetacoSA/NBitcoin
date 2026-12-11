@@ -155,6 +155,7 @@ namespace NBitcoin.Altcoins
 			builder.SetConsensus(new Consensus()
 			{
 				SubsidyHalvingInterval = 985500,
+				MaxSupply = Money.Coins(107_822_406.25m), // https://github.com/qtumproject/qtum/blob/master/src/consensus/amount.h
 				MajorityEnforceBlockUpgrade = 1916,
 				MajorityRejectBlockOutdated = 1916,
 				MajorityWindow = 1916,
@@ -196,6 +197,7 @@ namespace NBitcoin.Altcoins
 			builder.SetConsensus(new Consensus()
 			{
 				SubsidyHalvingInterval = 985500,
+				MaxSupply = Money.Coins(107_822_406.25m),
 				MajorityEnforceBlockUpgrade = 1512,
 				MajorityRejectBlockOutdated = 1512,
 				MajorityWindow = 1512,
@@ -237,6 +239,7 @@ namespace NBitcoin.Altcoins
 			builder.SetConsensus(new Consensus()
 			{
 				SubsidyHalvingInterval = 150,
+				MaxSupply = Money.Coins(107_822_406.25m),
 				MajorityEnforceBlockUpgrade = 108,
 				MajorityRejectBlockOutdated = 108,
 				MajorityWindow = 108,

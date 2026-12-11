@@ -347,6 +347,7 @@ namespace NBitcoin.Altcoins
 			builder.SetConsensus(new Consensus()
 			{
 				SubsidyHalvingInterval = 100000,
+				MaxSupply = Money.Coins(10_000_000_000m), // https://github.com/dogecoin/dogecoin/blob/master/src/amount.h
 				MajorityEnforceBlockUpgrade = 1500,
 				MajorityRejectBlockOutdated = 1900,
 				MajorityWindow = 2000,
@@ -396,6 +397,7 @@ namespace NBitcoin.Altcoins
 			builder.SetConsensus(new Consensus()
 			{
 				SubsidyHalvingInterval = 100000,
+				MaxSupply = Money.Coins(10_000_000_000m),
 				MajorityEnforceBlockUpgrade = 501,
 				MajorityRejectBlockOutdated = 750,
 				MajorityWindow = 1000,
@@ -444,6 +446,7 @@ namespace NBitcoin.Altcoins
 			builder.SetConsensus(new Consensus()
 			{
 				SubsidyHalvingInterval = 150,
+				MaxSupply = Money.Coins(10_000_000_000m),
 				MajorityEnforceBlockUpgrade = 750,
 				MajorityRejectBlockOutdated = 950,
 				MajorityWindow = 1000,

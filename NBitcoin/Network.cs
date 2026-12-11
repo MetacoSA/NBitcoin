@@ -334,6 +334,27 @@ namespace NBitcoin
 			}
 		}
 
+		Money _MaxSupply = Money.Coins(21_000_000m);
+		/// <summary>
+		/// Maximum valid amount and transaction output total, not necessarily a cap on issued supply.
+		/// </summary>
+		public Money MaxSupply
+		{
+			get
+			{
+				return _MaxSupply;
+			}
+			set
+			{
+				EnsureNotFrozen();
+				if (value is null)
+					throw new ArgumentNullException(nameof(value));
+				if (value.Satoshi < 0)
+					throw new ArgumentOutOfRangeException(nameof(value));
+				_MaxSupply = value;
+			}
+		}
+
 		int _SubsidyHalvingInterval;
 		public int SubsidyHalvingInterval
 		{
@@ -722,6 +743,7 @@ namespace NBitcoin
 			consensus._PowTargetTimespan = _PowTargetTimespan;
 			consensus._RuleChangeActivationThreshold = _RuleChangeActivationThreshold;
 			consensus._SubsidyHalvingInterval = _SubsidyHalvingInterval;
+			consensus._MaxSupply = _MaxSupply;
 			consensus._CoinbaseMaturity = _CoinbaseMaturity;
 			consensus._MinimumChainWork = _MinimumChainWork;
 			consensus._CoinType = CoinType;

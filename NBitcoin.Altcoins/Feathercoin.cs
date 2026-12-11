@@ -123,6 +123,7 @@ namespace NBitcoin.Altcoins
             builder.SetConsensus(new Consensus()
             {
                 SubsidyHalvingInterval = 2100000,
+                MaxSupply = Money.Coins(336_000_000m), // https://github.com/FeatherCoin/Feathercoin/blob/master/src/amount.h
                 MajorityEnforceBlockUpgrade = 750,
                 MajorityRejectBlockOutdated = 950,
                 MajorityWindow = 1000,
@@ -172,6 +173,7 @@ namespace NBitcoin.Altcoins
             builder.SetConsensus(new Consensus()
             {
                 SubsidyHalvingInterval = 2100000,
+                MaxSupply = Money.Coins(336_000_000m),
                 MajorityEnforceBlockUpgrade = 51,
                 MajorityRejectBlockOutdated = 75,
                 MajorityWindow = 600,
@@ -218,6 +220,7 @@ namespace NBitcoin.Altcoins
             builder.SetConsensus(new Consensus()
             {
                 SubsidyHalvingInterval = 150,
+                MaxSupply = Money.Coins(336_000_000m),
                 MajorityEnforceBlockUpgrade = 51,
                 MajorityRejectBlockOutdated = 75,
                 MajorityWindow = 1000,

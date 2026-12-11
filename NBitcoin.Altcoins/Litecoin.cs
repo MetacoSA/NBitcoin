@@ -369,6 +369,7 @@ namespace NBitcoin.Altcoins
 			builder.SetConsensus(new Consensus()
 			{
 				SubsidyHalvingInterval = 840000,
+				MaxSupply = Money.Coins(84_000_000m), // https://github.com/litecoin-project/litecoin/blob/master/src/amount.h
 				MajorityEnforceBlockUpgrade = 750,
 				MajorityRejectBlockOutdated = 950,
 				MajorityWindow = 1000,
@@ -423,6 +424,7 @@ namespace NBitcoin.Altcoins
 			builder.SetConsensus(new Consensus()
 			{
 				SubsidyHalvingInterval = 840000,
+				MaxSupply = Money.Coins(84_000_000m),
 				MajorityEnforceBlockUpgrade = 51,
 				MajorityRejectBlockOutdated = 75,
 				MajorityWindow = 1000,
@@ -474,6 +476,7 @@ namespace NBitcoin.Altcoins
 			builder.SetConsensus(new Consensus()
 			{
 				SubsidyHalvingInterval = 150,
+				MaxSupply = Money.Coins(84_000_000m),
 				MajorityEnforceBlockUpgrade = 51,
 				MajorityRejectBlockOutdated = 75,
 				MajorityWindow = 144,

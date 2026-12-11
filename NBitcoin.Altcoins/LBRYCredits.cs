@@ -70,6 +70,7 @@ namespace NBitcoin.Altcoins
 			builder.SetConsensus(new Consensus
 			{
 				SubsidyHalvingInterval = unchecked((int)4000000000),
+				MaxSupply = Money.Coins(21_000_000_000m), // https://github.com/lbryio/lbrycrd/blob/master/src/amount.h
 				MajorityEnforceBlockUpgrade = 750,
 				MajorityRejectBlockOutdated = 950,
 				MajorityWindow = 1000,
@@ -115,6 +116,7 @@ namespace NBitcoin.Altcoins
 			builder.SetConsensus(new Consensus
 			{
 				SubsidyHalvingInterval = unchecked(1000000000),
+				MaxSupply = Money.Coins(21_000_000_000m),
 				MajorityEnforceBlockUpgrade = 51,
 				MajorityRejectBlockOutdated = 75,
 				MajorityWindow = 100,
@@ -155,6 +157,7 @@ namespace NBitcoin.Altcoins
 			var res = builder.SetConsensus(new Consensus
 			{
 				SubsidyHalvingInterval = 150,
+				MaxSupply = Money.Coins(21_000_000_000m),
 				MajorityEnforceBlockUpgrade = 750,
 				MajorityRejectBlockOutdated = 950,
 				MajorityWindow = 1000,

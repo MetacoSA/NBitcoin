@@ -24,6 +24,7 @@ namespace NBitcoin.Altcoins
 		        .SetConsensus(new Consensus
 		        {
 			        SubsidyHalvingInterval = 210000,
+			        MaxSupply = Money.Coins(21_000_000_000m), // https://github.com/DigiByte-Core/digibyte/blob/master/src/consensus/amount.h
 			        MajorityEnforceBlockUpgrade = 750,
 			        MajorityRejectBlockOutdated = 950,
 			        MajorityWindow = 1000,
@@ -64,6 +65,7 @@ namespace NBitcoin.Altcoins
 		        .SetConsensus(new Consensus
 		        {
 			        SubsidyHalvingInterval = 210000,
+			        MaxSupply = Money.Coins(21_000_000_000m),
 			        MajorityEnforceBlockUpgrade = 750,
 			        MajorityRejectBlockOutdated = 950,
 			        MajorityWindow = 1000,
@@ -102,6 +104,7 @@ namespace NBitcoin.Altcoins
 	            .SetConsensus(new Consensus
 	            {
 		            SubsidyHalvingInterval = 150,
+		            MaxSupply = Money.Coins(21_000_000_000m),
 		            MajorityEnforceBlockUpgrade = 750,
 		            MajorityRejectBlockOutdated = 950,
 		            MajorityWindow = 1000,
