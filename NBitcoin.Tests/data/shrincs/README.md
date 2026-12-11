@@ -15,8 +15,8 @@ before their line endings were normalized to LF for this repository.
 | `keygen.csv` | `bb95274a3fdcca72c7743fe0f4336827e62bab92f8a048320edacfc0548f672a` |
 | `signatures_valid.csv` | `d63891b6bbc7076b8e7b2b7e8c8e6a8ed346d45f1b2f77c2d37f49a9e21c364a` |
 
-The key generation vectors cover both balanced and unbalanced stateful tree
-shapes. The signing vectors cover both signature paths, including stateful
+The six key generation vectors cover both balanced and unbalanced stateful tree
+shapes. The six signing vectors cover both signature paths, including stateful
 leaf depths 65 and 255. An empty `state_ctr` selects stateless signing and
 an empty `opt_rand` selects deterministic signing.
 
@@ -26,6 +26,13 @@ last leaf of a depth-255 unbalanced tree, and hedged stateless signing.
 The Python reference at the revision above and [noble-post-quantum at
 revision `666468b7800778af881ef571e4931dbf4a7e4bb6`](https://github.com/paulmillr/noble-post-quantum/tree/666468b7800778af881ef571e4931dbf4a7e4bb6)
 produced identical serialized keys and signatures for each input.
+
+For the noble check, resolve `@noble/hashes/*.js` imports to the corresponding
+`src/*.ts` files from [noble-hashes revision
+`19bc5c3565b4f63adcda5c939baaf43abfcfc9bc`](https://github.com/paulmillr/noble-hashes/tree/19bc5c3565b4f63adcda5c939baaf43abfcfc9bc).
+That revision exports `_keccakP1600BI`, which the pinned noble-post-quantum
+module imports at load time. The published `@noble/hashes` 2.5.0 package in
+its lockfile lacks that export. The draft SHRINCS path uses SHA-256.
 
 To reproduce the supplemental digests, run this from the upstream Python
 checkout with the path to the supplemental CSV as the first argument.
@@ -74,3 +81,13 @@ indices fail the required constant sum. To reproduce the row, call
 `invalid_wots_c_constant_sum(Fixture(SIGNATURES_VALID_TEST_VEC_INPUTS[0]))`
 from that revision's `tools.gen_test_vectors` module and write the
 `pubkey`, `message`, `ctx`, and `signature` fields in hex.
+
+## Run the full upstream verifier suite
+
+In a checkout of the negative-vector generator revision above, run
+`python -m tools.gen_test_vectors`. From the NBitcoin repository root, pass
+the generated `vectors` directory to the .NET 10 verification example.
+
+```sh
+dotnet run -c Release --file docs/examples/VerifyShrincsVectors.cs -- /path/to/shrincs-bip/vectors
+```
