@@ -59,3 +59,19 @@ Key generation computes both trees. The balanced tree needs exponentially more w
 See the [benchmark scenarios](../../NBitcoin.Bench/README.md#shrincs) for key generation, signing, and verification workloads.
 
 The [interoperability fixtures](../../NBitcoin.Tests/data/shrincs/README.md) document the reference inputs and pinned provenance.
+
+## Offline wallet example
+
+The [.NET 10 console example](../examples/ShrincsWallet/Program.cs) exercises a single-input spend using the [Hashcover P2MR v0.13.0 draft](https://github.com/bitcoin-hashcover/bips/blob/4419bc3d6027cd6222b1774e1b37e110b4c41a2a/bip-0360.mediawiki) and its [companion OP_CHECKSHRINCS draft](https://github.com/bitcoin-hashcover/bips/blob/4419bc3d6027cd6222b1774e1b37e110b4c41a2a/bip-checkshrincs.md). **Do not fund the example outputs.** The example uses synthetic outpoints, emits only a regtest address, and has no node or broadcast integration. P2MR and the opcode require the corresponding consensus rules to be enforced before use with funds.
+
+```sh
+dotnet run -c Release --project docs/examples/ShrincsWallet
+```
+
+A watch-only component can derive a Bech32m address and a witness v2 scriptPubKey from the 48-byte public key. The output commits directly to the TapLeaf hash of a single version `0xc0` script containing a 48-byte key push and `OP_CHECKSHRINCS` (`0xd2` in the pinned draft). P2MR v0.13.0 executes single-leaf scripts at depth zero. The earlier v0.12.0 draft treated those outputs as anyone-can-spend.
+
+The example constructs an unsigned transaction with one prevout, a payment, and change to a fresh SHRINCS key. It checks the intended payment, change script, and fee before signing. The fee estimate includes a 5,777-byte fallback signature by default. The known fresh, depth-one demo key has a 548-byte first stateful signature, so that path can use a smaller estimate. If the signed transaction falls below the requested fee rate, discard it and keep any leaf reservation spent. The console reports payment, change, signature size, virtual size, fee, and effective fee rate for each path.
+
+The signer commits to the prevout and both outputs with `SIGHASH_DEFAULT`, tapscript key version `0x03`, and the SHRINCS context `bitcoin/tapscript`. It builds the witness from the signature, leaf script, and control block, then serializes, parses, and verifies the result. The sample verifier checks that the witness commits to the coin's scriptPubKey before checking the signature. It covers this signature template and default sighash without an annex. See the [pinned Hashcover node fixtures](https://github.com/bitcoin-hashcover/bitcoin/blob/81b42da2ec52a6f0a7514cc5867e3a6d68ec232b/src/test/data/pq_script_assets.json) for the corresponding witness format.
+
+The demo allocates one stateful leaf on a fresh disposable key, then restores the same key from its seed and spends a different synthetic coin using stateless signing. A wallet backup should preserve the seed or serialized private key and the policy and key metadata needed to reconstruct the scripts. A backup must never silently resume stateful signing from an old counter. Real stateful signers need the durable, rollback-resistant allocator described above.
