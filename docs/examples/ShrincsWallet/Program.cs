@@ -5,6 +5,19 @@ using NBitcoin;
 using NBitcoin.Crypto;
 using NBitcoin.Examples;
 
+if (args is ["--shrincsnet"])
+{
+	ShrincsnetDemo.Run();
+	return;
+}
+if (args.Length != 0)
+{
+	Console.Error.WriteLine("Usage: ShrincsWallet [--shrincsnet]");
+	Environment.ExitCode = 2;
+	return;
+}
+
+
 Console.WriteLine("Offline Hashcover draft demo. Do not fund these outputs.");
 byte[] seed = RandomNumberGenerator.GetBytes(ShrincsPrivateKey.SeedSize);
 try

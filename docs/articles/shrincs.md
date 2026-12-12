@@ -62,7 +62,7 @@ The [interoperability fixtures](../../NBitcoin.Tests/data/shrincs/README.md) doc
 
 ## Offline wallet example
 
-The [.NET 10 console example](../examples/ShrincsWallet/Program.cs) exercises a single-input spend using the [Hashcover P2MR v0.13.0 draft](https://github.com/bitcoin-hashcover/bips/blob/4419bc3d6027cd6222b1774e1b37e110b4c41a2a/bip-0360.mediawiki) and its [companion OP_CHECKSHRINCS draft](https://github.com/bitcoin-hashcover/bips/blob/4419bc3d6027cd6222b1774e1b37e110b4c41a2a/bip-checkshrincs.md). **Do not fund the example outputs.** The example uses synthetic outpoints, emits only a regtest address, and has no node or broadcast integration. P2MR and the opcode require the corresponding consensus rules to be enforced before use with funds.
+The [.NET 10 console example](../examples/ShrincsWallet/Program.cs) exercises a single-input spend using the [Hashcover P2MR v0.13.0 draft](https://github.com/bitcoin-hashcover/bips/blob/4419bc3d6027cd6222b1774e1b37e110b4c41a2a/bip-0360.mediawiki) and its [companion OP_CHECKSHRINCS draft](https://github.com/bitcoin-hashcover/bips/blob/4419bc3d6027cd6222b1774e1b37e110b4c41a2a/bip-checkshrincs.md). **Do not fund the example outputs.** The example uses synthetic outpoints, emits a regtest address by default, and has no node or broadcast integration. P2MR and the opcode require the corresponding consensus rules to be enforced before use with funds.
 
 ```sh
 dotnet run -c Release --project docs/examples/ShrincsWallet
@@ -75,3 +75,17 @@ The example constructs an unsigned transaction with one prevout, a payment, and 
 The signer commits to the prevout and both outputs with `SIGHASH_DEFAULT`, tapscript key version `0x03`, and the SHRINCS context `bitcoin/tapscript`. It builds the witness from the signature, leaf script, and control block, then serializes, parses, and verifies the result. The sample verifier checks that the witness commits to the coin's scriptPubKey before checking the signature. It covers this signature template and default sighash without an annex. See the [pinned Hashcover node fixtures](https://github.com/bitcoin-hashcover/bitcoin/blob/81b42da2ec52a6f0a7514cc5867e3a6d68ec232b/src/test/data/pq_script_assets.json) for the corresponding witness format.
 
 The demo allocates one stateful leaf on a fresh disposable key, then restores the same key from its seed and spends a different synthetic coin using stateless signing. A wallet backup should preserve the seed or serialized private key and the policy and key metadata needed to reconstruct the scripts. A backup must never silently resume stateful signing from an old counter. Real stateful signers need the durable, rollback-resistant allocator described above.
+
+### SHRINCSnet test signet
+
+The same project can build and locally verify two alternative spends of a synthetic SHRINCSnet coin. It prints a witness v2 Bech32m receive address and change address with the `tb1z` prefix. **Do not fund the demo addresses.** The example uses random local keys and synthetic outpoints.
+
+```sh
+dotnet run -c Release --project docs/examples/ShrincsWallet -- --shrincsnet
+```
+
+[SHRINCSnet](https://shrincsnet.com/llms-full.txt) enabled Hashcover at block 1850. The signet shares its genesis block and address prefix with other signets and test networks. An application connecting to SHRINCSnet should verify the signet challenge at its node or compare the stable [block 1850 checkpoint](https://mempool.shrincsnet.com/api/block-height/1850) against `ShrincsnetWallet.ActivationBlockHash` when using the explorer API. The example uses the standard Bitcoin transaction serializer and does no network I/O.
+
+For relay, the [pinned SHRINCSnet node](https://github.com/shrincsnet/bitcoin-dev/tree/52785a92f5cbfa7af4be66354b151d7717b0b38f) expects a depth-one or deeper tree and allows large initial stack elements in scripts containing CHECKSHRINCS. The example uses two `0xc0` leaves. One checks a BIP32 child's x-only Schnorr key with `OP_CHECKSIG`. The other pushes the SHA-256 hash of that child's chain code and drops it before checking the SHRINCS key with `OP_CHECKSHRINCS`. The tag gives each child a distinct PQ leaf commitment even when the PQ public key is shared. Each control block is `0xc1` followed by the other leaf's 32-byte hash.
+
+The Schnorr and stateless SHRINCS witnesses use `SIGHASH_DEFAULT` without a suffix and commit to the same synthetic prevout. Either Schnorr or SHRINCS can authorize a spend. The Tripwire applies to the separate Delving Bitcoin `0xc4` leaf and leaves Hashcover paths available. SHRINCSnet's Delving Bitcoin `0xc2` and `0xc4` formats use different checks, outside this example.
