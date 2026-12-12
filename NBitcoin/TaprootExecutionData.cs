@@ -39,13 +39,15 @@ namespace NBitcoin
 			}
 			set
 			{
-				if (!IsValidSigHash((byte)value))
+				if ((uint)value > byte.MaxValue || !IsValidSigHash((byte)value))
 					throw new ArgumentException("Invalid SigHash", nameof(value));
 				_SigHash = value;
 			}
 		}
 		public HashVersion HashVersion { get; } = HashVersion.Taproot;
 		public uint256? TapleafHash { get; }
+		/// <summary>The key version committed by a tapscript signature hash.</summary>
+		public byte KeyVersion { get; set; }
 		public uint CodeseparatorPosition { get; set; } = 0xffffffff;
 	}
 }

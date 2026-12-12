@@ -11,26 +11,24 @@ namespace NBitcoin.Examples
 	{
 		private readonly TaprootInternalPubKey schnorr;
 		private readonly ShrincsPublicKey shrincs;
-		private readonly byte[] schnorrLeaf;
-		private readonly byte[] shrincsLeaf;
-		private readonly byte[] schnorrLeafHash;
-		private readonly byte[] shrincsLeafHash;
+		private readonly TapScript schnorrLeaf;
+		private readonly TapScript shrincsLeaf;
+		private readonly P2MRControlBlock schnorrControl;
+		private readonly P2MRControlBlock shrincsControl;
 
 		public ShrincsnetWallet(ExtPubKey child, ShrincsPublicKey shrincs)
 		{
 			schnorr = child.PubKey.TaprootInternalKey;
 			this.shrincs = shrincs;
-			schnorrLeaf = [32, .. schnorr.ToBytes(), (byte)OpcodeType.OP_CHECKSIG];
-			shrincsLeaf = [32, .. SHA256.HashData(child.ChainCode), (byte)OpcodeType.OP_DROP,
-				ShrincsPublicKey.Size, .. shrincs.ToBytes(), 0xd2];
-			schnorrLeafHash = TapLeaf(schnorrLeaf);
-			shrincsLeafHash = TapLeaf(shrincsLeaf);
+			schnorrLeaf = new TapScript(new Script([32, .. schnorr.ToBytes(), (byte)OpcodeType.OP_CHECKSIG]), TapLeafVersion.C0);
+			shrincsLeaf = new TapScript(new Script([32, .. SHA256.HashData(child.ChainCode), (byte)OpcodeType.OP_DROP,
+				ShrincsPublicKey.Size, .. shrincs.ToBytes(), (byte)OpcodeType.OP_CHECKSHRINCS]), TapLeafVersion.C0);
 
-			var (left, right) = schnorrLeafHash.AsSpan().SequenceCompareTo(shrincsLeafHash) < 0
-				? (schnorrLeafHash, shrincsLeafHash) : (shrincsLeafHash, schnorrLeafHash);
-			byte[] root = TaggedHash("TapBranch"u8, [.. left, .. right]);
-			ScriptPubKey = OutputScript(root);
-			Address = Bitcoin.Instance.Shrincsnet.GetBech32Encoder(Bech32Type.TAPROOT_ADDRESS, true)!.Encode(2, root);
+			var output = P2MRSpendInfo.Combine(P2MRSpendInfo.FromLeaf(schnorrLeaf), P2MRSpendInfo.FromLeaf(shrincsLeaf));
+			schnorrControl = output.GetControlBlock(schnorrLeaf);
+			shrincsControl = output.GetControlBlock(shrincsLeaf);
+			ScriptPubKey = output.ScriptPubKey;
+			Address = output.GetAddress(Bitcoin.Instance.Shrincsnet).ToString();
 		}
 
 		public Script ScriptPubKey { get; }
@@ -40,9 +38,9 @@ namespace NBitcoin.Examples
 		{
 			if (!signer.PubKey.TaprootInternalKey.Equals(schnorr))
 				throw new ArgumentException("Expected the Schnorr key for this output.", nameof(signer));
-			var tx = CreateUnsigned(coin, payment, change, feeRate, 64, schnorrLeaf, shrincsLeafHash);
-			tx.Inputs[0].WitScript = Witness(signer.SignTaprootScriptSpend(SchnorrMessage(tx, coin)).ToBytes(),
-				schnorrLeaf, shrincsLeafHash);
+			var tx = CreateUnsigned(coin, payment, change, feeRate, 64, schnorrLeaf, schnorrControl);
+			var hash = tx.GetSignatureHashTaproot([coin.TxOut], new TaprootExecutionData(0, schnorrLeaf.LeafHash));
+			tx.Inputs[0].WitScript = schnorrControl.CreateWitness(schnorrLeaf, [signer.SignTaprootScriptSpend(hash).ToBytes()]);
 			return tx;
 		}
 
@@ -50,10 +48,10 @@ namespace NBitcoin.Examples
 		{
 			if (!signer.PubKey.Equals(shrincs))
 				throw new ArgumentException("Expected the SHRINCS key for this output.", nameof(signer));
-			var tx = CreateUnsigned(coin, payment, change, feeRate, ShrincsPublicKey.StatelessSignatureSize,
-				shrincsLeaf, schnorrLeafHash);
-			tx.Inputs[0].WitScript = Witness(signer.Sign(SignatureMessage(tx, coin, shrincsLeafHash), Context),
-				shrincsLeaf, schnorrLeafHash);
+			var tx = CreateUnsigned(coin, payment, change, feeRate, ShrincsPublicKey.StatelessSignatureSize, shrincsLeaf, shrincsControl);
+			var prevouts = tx.PrecomputeTransactionData(new TxOut[] { coin.TxOut });
+			var signature = ShrincsTransactionSignature.Sign(signer, tx, prevouts, new TaprootExecutionData(0, shrincsLeaf.LeafHash));
+			tx.Inputs[0].WitScript = shrincsControl.CreateWitness(shrincsLeaf, [signature.ToBytes()]);
 			return tx;
 		}
 
@@ -62,35 +60,31 @@ namespace NBitcoin.Examples
 			if (coin.ScriptPubKey != ScriptPubKey || !SpendsCoin(tx, coin))
 				return false;
 			var witness = tx.Inputs[0].WitScript;
-			if (witness.PushCount != 3)
+			if (witness.PushCount != 3 || witness.GetUnsafePush(2).Length != 33)
 				return false;
+			var leaf = witness.GetUnsafePush(1).AsSpan();
 			var signature = witness.GetUnsafePush(0);
-			var leaf = witness.GetUnsafePush(1);
-			var control = witness.GetUnsafePush(2);
-			if (control.Length != 33 || control[0] != 0xc1)
+			if (leaf.SequenceEqual(shrincsLeaf.Script.ToBytes()))
+			{
+				if (!ShrincsTransactionSignature.TryParse(signature, out var parsed) || parsed.SigHash != TaprootSigHash.Default)
+					return false;
+			}
+			else if (!leaf.SequenceEqual(schnorrLeaf.Script.ToBytes()) || signature.Length != 64)
+			{
 				return false;
-			if (leaf.AsSpan().SequenceEqual(shrincsLeaf) && control.AsSpan(1).SequenceEqual(schnorrLeafHash))
-				return shrincs.Verify(SignatureMessage(tx, coin, shrincsLeafHash), signature, Context);
-			return leaf.AsSpan().SequenceEqual(schnorrLeaf) && control.AsSpan(1).SequenceEqual(shrincsLeafHash)
-				&& signature.Length == 64 && TaprootSignature.TryParse(signature, out var parsed)
-				&& schnorr.AsTaprootPubKey().VerifySignature(SchnorrMessage(tx, coin), parsed.SchnorrSignature);
+			}
+			return VerifyInput(tx, coin, ScriptVerify.ShrincsnetHashcover);
 		}
 
 		private Transaction CreateUnsigned(Coin coin, TxOut payment, Script change, FeeRate feeRate,
-			int signatureSize, byte[] leaf, byte[] siblingHash)
+			int signatureSize, TapScript leaf, P2MRControlBlock control)
 		{
 			if (coin.ScriptPubKey != ScriptPubKey)
 				throw new ArgumentException("The coin does not match this P2MR policy.", nameof(coin));
 			if (feeRate.SatoshiPerByte <= 0m)
 				throw new ArgumentOutOfRangeException(nameof(feeRate));
 			return CreateSpend(Bitcoin.Instance.Shrincsnet, coin, payment, change, feeRate,
-				Witness(new byte[signatureSize], leaf, siblingHash));
+				control.CreateWitness(leaf, [new byte[signatureSize]]));
 		}
-
-		private uint256 SchnorrMessage(Transaction tx, Coin coin) =>
-			tx.GetSignatureHashTaproot([coin.TxOut], new TaprootExecutionData(0, new uint256(schnorrLeafHash)));
-
-		private static WitScript Witness(byte[] signature, byte[] leaf, byte[] siblingHash) =>
-			new(new byte[][] { signature, leaf, [0xc1, .. siblingHash] });
 	}
 }

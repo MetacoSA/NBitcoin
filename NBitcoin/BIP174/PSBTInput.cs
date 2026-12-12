@@ -390,6 +390,9 @@ namespace NBitcoin
 			this.sighash_type = null;
 			this.TaprootKeySignature = null;
 			this.TaprootInternalKey = null;
+#if HAS_SPAN
+			HashcoverPSBT.ClearPartials(this);
+#endif
 		}
 
 		internal Script? GetRedeemScript()

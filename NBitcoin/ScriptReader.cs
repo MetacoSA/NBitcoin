@@ -229,6 +229,12 @@ namespace NBitcoin
 					return "OP_CHECKSIG";
 				case OpcodeType.OP_CHECKSIGVERIFY:
 					return "OP_CHECKSIGVERIFY";
+				case OpcodeType.OP_CHECKSHRINCS:
+					return "OP_CHECKSHRINCS";
+				case OpcodeType.OP_CHECKSHRINCSVERIFY:
+					return "OP_CHECKSHRINCSVERIFY";
+				case OpcodeType.OP_CHECKSHRINCSADD:
+					return "OP_CHECKSHRINCSADD";
 				case OpcodeType.OP_CHECKMULTISIG:
 					return "OP_CHECKMULTISIG";
 				case OpcodeType.OP_CHECKMULTISIGVERIFY:

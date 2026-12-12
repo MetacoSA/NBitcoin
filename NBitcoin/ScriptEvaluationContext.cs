@@ -1,4 +1,4 @@
-﻿using NBitcoin.Crypto;
+using NBitcoin.Crypto;
 #if HAS_SPAN
 using NBitcoin.Secp256k1;
 #endif
@@ -73,7 +73,14 @@ namespace NBitcoin
 		TapscriptValidationWeight,
 		DiscourageUpgradablePubKeyType,
 		DiscourageOpSuccess,
-		TapscriptCheckMultiSig
+		TapscriptCheckMultiSig,
+		P2MRControlBit,
+		CheckShrincsVerify,
+		ShrincsSigSize,
+		ShrincsSigHashtype,
+		ShrincsSig,
+		LargeElement,
+		MissingSpentOutputs
 	}
 #nullable enable
 	public class TransactionChecker
@@ -124,6 +131,7 @@ namespace NBitcoin
 		}
 
 		private readonly int _Index;
+		internal TaprootSigHash? RequiredTaprootSigHash { get; set; }
 		public int Index
 		{
 			get
@@ -141,6 +149,47 @@ namespace NBitcoin
 			}
 		}
 #if HAS_SPAN
+		internal void PrecomputeSingleSpentOutput()
+		{
+			if (Transaction.Inputs.Count == 1 && SpentOutput is TxOut spent &&
+				!(_PrecomputedTransactionData is TaprootReadyPrecomputedTransactionData))
+				_PrecomputedTransactionData = Transaction.PrecomputeTransactionData(new[] { spent });
+		}
+
+		internal bool CheckShrincsSignature(byte[] signature, byte[] publicKey, ExecutionData executionData, out ScriptError error)
+		{
+			if (!ShrincsTransactionSignature.TryParse(signature, out var parsed, out error))
+				return false;
+			if (RequiredTaprootSigHash is TaprootSigHash required && parsed.SigHash != required)
+			{
+				error = ScriptError.ShrincsSigHashtype;
+				return false;
+			}
+			if (((byte)parsed.SigHash & Transaction.SIGHASH_OUTPUT_MASK) == (byte)TaprootSigHash.Single && Index >= Transaction.Outputs.Count)
+			{
+				error = ScriptError.ShrincsSigHashtype;
+				return false;
+			}
+			if (!(_PrecomputedTransactionData is TaprootReadyPrecomputedTransactionData precomputed) ||
+				precomputed.SpentOutputs.Length != Transaction.Inputs.Count)
+			{
+				error = ScriptError.MissingSpentOutputs;
+				return false;
+			}
+			var data = new TaprootExecutionData(Index, executionData.TapleafHash)
+			{
+				AnnexHash = executionData.AnnexHash,
+				CodeseparatorPosition = executionData.CodeseparatorPosition
+			};
+			if (!parsed.Verify(new ShrincsPublicKey(publicKey), Transaction, precomputed, data))
+			{
+				error = ScriptError.ShrincsSig;
+				return false;
+			}
+			error = ScriptError.OK;
+			return true;
+		}
+
 		public bool CheckSchnorrSignature(byte[] sig, byte[] pubkey_in, HashVersion taproot, ExecutionData executionData, out ScriptError err)
 		{
 			// Schnorr signatures have 32-byte public keys. The caller is responsible for enforcing this.
@@ -169,6 +218,11 @@ namespace NBitcoin
 				err = ScriptError.SchnorrSigHashType;
 				return false;
 			}
+			if (RequiredTaprootSigHash is TaprootSigHash required && taprootSig.SigHash != required)
+			{
+				err = ScriptError.SchnorrSigHashType;
+				return false;
+			}
 
 			if (((byte)taprootSig.SigHash & Transaction.SIGHASH_OUTPUT_MASK) == (byte)TaprootSigHash.Single && this.Index >= this.Transaction.Outputs.Count)
 			{
@@ -176,7 +230,13 @@ namespace NBitcoin
 				return false;
 			}
 
-			var hash = this.Transaction.GetSignatureHashTaproot(PrecomputedTransactionData, new TaprootExecutionData(this.Index, executionData.TapleafHash)
+			if (!(_PrecomputedTransactionData is TaprootReadyPrecomputedTransactionData precomputed) ||
+				precomputed.SpentOutputs.Length != Transaction.Inputs.Count)
+			{
+				err = ScriptError.MissingSpentOutputs;
+				return false;
+			}
+			var hash = this.Transaction.GetSignatureHashTaproot(precomputed, new TaprootExecutionData(this.Index, executionData.TapleafHash)
 			{
 				AnnexHash = executionData.AnnexHash,
 				CodeseparatorPosition = executionData.CodeseparatorPosition,
@@ -669,6 +729,8 @@ namespace NBitcoin
 				if (!this.ScriptVerify.HasFlag(ScriptVerify.Taproot))
 					return SetSuccess(ScriptError.OK);
 				if (stack.Count == 0) return SetError(ScriptError.WitnessProgramEmpty);
+				if ((ScriptVerify & ScriptVerify.CheckShrincs) != 0)
+					checker.PrecomputeSingleSpentOutput();
 				if (stack.Count >= 2 && stack.First() is byte[] b && b.Length > 0 && b[0] == ANNEX_TAG)
 				{
 					// Drop annex (this is non-standard; see IsWitnessStandard)
@@ -721,6 +783,15 @@ namespace NBitcoin
 #endif
 
 			}
+			else if (wit.Version == OpcodeType.OP_2 && wit.Program.Length == 32 && !isP2SH &&
+				(ScriptVerify & ScriptVerify.P2MR) != 0)
+			{
+#if HAS_SPAN
+				return VerifyP2MRWitness(witness, wit.Program, checker, stack);
+#else
+				return SetError(ScriptError.DiscourageUpgradableWitnessProgram);
+#endif
+			}
 			else if ((ScriptVerify & ScriptVerify.DiscourageUpgradableWitnessProgram) != 0)
 			{
 				return SetError(ScriptError.DiscourageUpgradableWitnessProgram);
@@ -733,6 +804,38 @@ namespace NBitcoin
 		}
 
 #if HAS_SPAN
+		private bool VerifyP2MRWitness(WitScript witness, byte[] program, TransactionChecker checker, ContextStack<byte[]> stack)
+		{
+			if (stack.Count == 0)
+				return SetError(ScriptError.WitnessProgramEmpty);
+			if (stack.Count < 2)
+				return SetError(ScriptError.WitnessProgramMissmatch);
+			var last = stack.Top(-1);
+			if (last.Length != 0 && last[0] == ANNEX_TAG)
+			{
+				if (stack.Count < 3)
+					return SetError(ScriptError.WitnessProgramMissmatch);
+				var annex = stack.Pop();
+				using var hash = new HashStream { SingleSHA256 = true };
+				new BitcoinStream(hash, true).ReadWriteAsVarString(ref annex);
+				ExecutionData.AnnexHash = hash.GetHash();
+			}
+			var control = stack.Pop();
+			var script = Script.FromBytesUnsafe(stack.Pop());
+			if (!P2MRControlBlock.TryParse(control, out var proof, out var error))
+				return SetError(error);
+			var leaf = new TapScript(script, proof.LeafVersion);
+			ExecutionData.TapleafHash = leaf.LeafHash;
+			if (!proof.VerifyCommitment(leaf, new uint256(program)))
+				return SetError(ScriptError.WitnessProgramMissmatch);
+			if ((byte)proof.LeafVersion != TAPROOT_LEAF_TAPSCRIPT)
+				return (ScriptVerify & ScriptVerify.DiscourageUpgradableTaprootVersion) == 0
+					? SetSuccess(ScriptError.OK) : SetError(ScriptError.DiscourageUpgradableTaprootVersion);
+			checker.PrecomputeSingleSpentOutput();
+			ExecutionData.ValidationWeightLeft = (long)witness.GetSerializedSize() + VALIDATION_WEIGHT_OFFSET;
+			return ExecuteWitnessScript(stack, script, HashVersion.Tapscript, checker);
+		}
+
 		private bool VerifyTaprootCommitment(ReadOnlySpan<byte> control, ReadOnlySpan<byte> program, uint256 tapleafHash)
 		{
 			//! The internal pubkey (x-only, so no Y coordinate parity).
@@ -808,6 +911,8 @@ namespace NBitcoin
 		private bool ExecuteWitnessScript(ContextStack<byte[]> stack, Script scriptPubKey, HashVersion sigversion, TransactionChecker checker)
 		{
 			var ctx = this.Clone();
+			bool hashcover = (ScriptVerify & (ScriptVerify.CheckShrincs | ScriptVerify.P2MR)) != 0;
+			bool hasShrincsOp = false;
 			ctx.Stack.Clear();
 			foreach (var item in stack.Reverse())
 				ctx.Stack.Push(item);
@@ -818,12 +923,15 @@ namespace NBitcoin
 				foreach (var op in scriptPubKey.ToOps())
 				{
 					var opcode = op.Code;
-					//if (op.PushData is null)
-					//{
-					//	// Note how this condition would not be reached if an unknown OP_SUCCESSx was found
-					//	return SetError(ScriptError.BadOpCode);
-					//}
-					// New opcodes will be listed here. May use a different sigversion to modify existing opcodes.
+					if (hashcover && op.IsInvalid && opcode <= OpcodeType.OP_PUSHDATA4)
+						return SetError(ScriptError.BadOpCode);
+#if HAS_SPAN
+					if ((ScriptVerify & ScriptVerify.CheckShrincs) != 0 && IsCheckShrincs(opcode))
+					{
+						hasShrincsOp = true;
+						continue;
+					}
+#endif
 					if (IsOpSuccess(opcode))
 					{
 						if (ScriptVerify.HasFlag(ScriptVerify.DiscourageOpSuccess))
@@ -838,23 +946,35 @@ namespace NBitcoin
 				if (stack.Count > MAX_STACK_SIZE) return SetError(ScriptError.StackSize);
 			}
 
-			// Disallow stack item size > MAX_SCRIPT_ELEMENT_SIZE in witness stack
-			for (int i = 0; i < ctx.Stack.Count; i++)
+			bool restrictLargeElements = hasShrincsOp && (ScriptVerify & ScriptVerify.RestrictLargeTapscriptElements) != 0;
+			int pushLimit = hasShrincsOp && !restrictLargeElements ? MAX_SHRINCS_SCRIPT_ELEMENT_SIZE : MAX_SCRIPT_ELEMENT_SIZE;
+			if (!restrictLargeElements)
 			{
-				if (ctx.Stack.Top(-(i + 1)).Length > MAX_SCRIPT_ELEMENT_SIZE)
-					return SetError(ScriptError.PushSize);
+				foreach (var item in stack)
+					if (item.Length > pushLimit)
+						return SetError(ScriptError.PushSize);
 			}
-			if (!ctx.EvalScript(scriptPubKey, checker, sigversion))
+			if (!ctx.EvalScript(scriptPubKey, checker, sigversion, pushLimit, restrictLargeElements))
 			{
 				return SetError(ctx.Error);
 			}
 			// Scripts inside witness implicitly require cleanstack behaviour
 			if (ctx.Stack.Count != 1)
-				return SetError(ScriptError.EvalFalse);
+				return SetError(hashcover && sigversion == HashVersion.Tapscript ? ScriptError.CleanStack : ScriptError.EvalFalse);
+			if (IsRestrictedElement(restrictLargeElements, ctx.Stack.Top(-1)))
+				return SetError(ScriptError.LargeElement);
 			if (!CastToBool(ctx.Stack.Top(-1)))
 				return SetError(ScriptError.EvalFalse);
 			return true;
 		}
+
+#if HAS_SPAN
+		internal static bool IsCheckShrincs(OpcodeType opcode) => opcode == OpcodeType.OP_CHECKSHRINCS ||
+			opcode == OpcodeType.OP_CHECKSHRINCSVERIFY || opcode == OpcodeType.OP_CHECKSHRINCSADD;
+#endif
+
+		private static bool IsRestrictedElement(bool restrictLargeElements, byte[] item) =>
+			restrictLargeElements && item.Length > MAX_SCRIPT_ELEMENT_SIZE;
 
 		private bool IsOpSuccess(OpcodeType code)
 		{
@@ -901,8 +1021,12 @@ namespace NBitcoin
 		}
 
 		private const int MAX_SCRIPT_ELEMENT_SIZE = 520;
+		private const int MAX_SHRINCS_SCRIPT_ELEMENT_SIZE = 6000;
 		const int MAX_SCRIPT_SIZE = 10000;
-		internal bool EvalScript(Script s, TransactionChecker checker, HashVersion hashversion)
+		internal bool EvalScript(Script s, TransactionChecker checker, HashVersion hashversion) =>
+			EvalScript(s, checker, hashversion, MAX_SCRIPT_ELEMENT_SIZE, false);
+
+		private bool EvalScript(Script s, TransactionChecker checker, HashVersion hashversion, int pushLimit, bool restrictLargeElements)
 		{
 			if ((hashversion == HashVersion.Original || hashversion == HashVersion.WitnessV0) && s.Length > MAX_SCRIPT_SIZE)
 				return SetError(ScriptError.ScriptSize);
@@ -928,7 +1052,7 @@ namespace NBitcoin
 					//
 					// Read instruction
 					//
-					if (opcode.PushData != null && opcode.PushData.Length > MAX_SCRIPT_ELEMENT_SIZE)
+					if (opcode.PushData != null && opcode.PushData.Length > pushLimit)
 						return SetError(ScriptError.PushSize);
 
 					if (hashversion == HashVersion.Original || hashversion == HashVersion.WitnessV0)
@@ -1215,6 +1339,8 @@ namespace NBitcoin
 
 									var vch1 = _stack.Top(-2);
 									var vch2 = _stack.Top(-1);
+									if (IsRestrictedElement(restrictLargeElements, vch1) || IsRestrictedElement(restrictLargeElements, vch2))
+										return SetError(ScriptError.LargeElement);
 									_stack.Push(vch1);
 									_stack.Push(vch2);
 									break;
@@ -1228,6 +1354,9 @@ namespace NBitcoin
 									var vch1 = _stack.Top(-3);
 									var vch2 = _stack.Top(-2);
 									var vch3 = _stack.Top(-1);
+									if (IsRestrictedElement(restrictLargeElements, vch1) || IsRestrictedElement(restrictLargeElements, vch2) ||
+										IsRestrictedElement(restrictLargeElements, vch3))
+										return SetError(ScriptError.LargeElement);
 									_stack.Push(vch1);
 									_stack.Push(vch2);
 									_stack.Push(vch3);
@@ -1241,6 +1370,8 @@ namespace NBitcoin
 
 									var vch1 = _stack.Top(-4);
 									var vch2 = _stack.Top(-3);
+									if (IsRestrictedElement(restrictLargeElements, vch1) || IsRestrictedElement(restrictLargeElements, vch2))
+										return SetError(ScriptError.LargeElement);
 									_stack.Push(vch1);
 									_stack.Push(vch2);
 									break;
@@ -1276,7 +1407,11 @@ namespace NBitcoin
 
 									var vch = _stack.Top(-1);
 									if (CastToBool(vch))
+									{
+										if (IsRestrictedElement(restrictLargeElements, vch))
+											return SetError(ScriptError.LargeElement);
 										_stack.Push(vch);
+									}
 									break;
 								}
 							case OpcodeType.OP_DEPTH:
@@ -1302,6 +1437,8 @@ namespace NBitcoin
 										return SetError(ScriptError.InvalidStackOperation);
 
 									var vch = _stack.Top(-1);
+									if (IsRestrictedElement(restrictLargeElements, vch))
+										return SetError(ScriptError.LargeElement);
 									_stack.Push(vch);
 									break;
 								}
@@ -1321,6 +1458,8 @@ namespace NBitcoin
 										return SetError(ScriptError.InvalidStackOperation);
 
 									var vch = _stack.Top(-2);
+									if (IsRestrictedElement(restrictLargeElements, vch))
+										return SetError(ScriptError.LargeElement);
 									_stack.Push(vch);
 									break;
 								}
@@ -1340,6 +1479,8 @@ namespace NBitcoin
 									var vch = _stack.Top(-n - 1);
 									if (opcode.Code == OpcodeType.OP_ROLL)
 										_stack.Remove(-n - 1);
+									else if (IsRestrictedElement(restrictLargeElements, vch))
+										return SetError(ScriptError.LargeElement);
 									_stack.Push(vch);
 									break;
 								}
@@ -1371,6 +1512,8 @@ namespace NBitcoin
 										return SetError(ScriptError.InvalidStackOperation);
 
 									var vch = _stack.Top(-1);
+									if (IsRestrictedElement(restrictLargeElements, vch))
+										return SetError(ScriptError.LargeElement);
 									_stack.Insert(-3, vch);
 									break;
 								}
@@ -1615,6 +1758,14 @@ namespace NBitcoin
 									break;
 								}
 #if HAS_SPAN
+							case OpcodeType.OP_CHECKSHRINCS:
+							case OpcodeType.OP_CHECKSHRINCSVERIFY:
+							case OpcodeType.OP_CHECKSHRINCSADD:
+								if (hashversion != HashVersion.Tapscript || (ScriptVerify & ScriptVerify.CheckShrincs) == 0)
+									return SetError(ScriptError.BadOpCode);
+								if (!EvalCheckShrincs(opcode.Code, checker, fRequireMinimal))
+									return false;
+								break;
 							case OpcodeType.OP_CHECKSIGADD:
 								{
 									// OP_CHECKSIGADD is only available in Tapscript
@@ -1810,6 +1961,46 @@ namespace NBitcoin
 			return true;
 		}
 #if HAS_SPAN
+		private bool EvalCheckShrincs(OpcodeType opcode, TransactionChecker checker, bool requireMinimal)
+		{
+			bool add = opcode == OpcodeType.OP_CHECKSHRINCSADD;
+			int operands = add ? 3 : 2;
+			if (_stack.Count < operands)
+				return SetError(ScriptError.InvalidStackOperation);
+
+			var publicKey = _stack.Top(-1);
+			var numeric = add ? new CScriptNum(_stack.Top(-2), requireMinimal) : default;
+			var signature = _stack.Top(-operands);
+			bool success = signature.Length != 0;
+			if (publicKey.Length == 0)
+				return SetError(ScriptError.PubKeyType);
+			if (publicKey.Length == ShrincsPublicKey.Size)
+			{
+				if (success)
+				{
+					ExecutionData.ValidationWeightLeft -= signature[0] == ShrincsPublicKey.RootHeight ? 750 : 75;
+					if (ExecutionData.ValidationWeightLeft < 0)
+						return SetError(ScriptError.TapscriptValidationWeight);
+					if (!checker.CheckShrincsSignature(signature, publicKey, ExecutionData, out var error))
+						return SetError(error);
+				}
+			}
+			else if ((ScriptVerify & ScriptVerify.DiscourageUpgradablePubKeyType) != 0)
+			{
+				return SetError(ScriptError.DiscourageUpgradablePubKeyType);
+			}
+
+			for (int i = 0; i < operands; i++)
+				_stack.Pop();
+			if (add)
+				_stack.Push((numeric + (success ? 1 : 0)).getvch());
+			else if (opcode == OpcodeType.OP_CHECKSHRINCS)
+				_stack.Push(success ? vchTrue : vchFalse);
+			else if (!success)
+				return SetError(ScriptError.CheckShrincsVerify);
+			return true;
+		}
+
 		private bool EvalChecksigTapscript(byte[] sig, byte[] pubkey, TransactionChecker checker, HashVersion sigversion, out bool success)
 		{
 			/*

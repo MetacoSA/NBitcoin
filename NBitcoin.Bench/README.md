@@ -45,3 +45,25 @@ Short runs on shared CPUs give an indication of scale.
 ```sh
 dotnet run -c Release -f net10.0 --project NBitcoin.Bench -- --filter '*ShrincsBench*Balanced8*' --job short --iterationTime 200 --iterationCount 7
 ```
+
+## Hashcover
+
+These benchmarks verify a depth-one P2MR input with the Hashcover script flags.
+They include witness and Merkle proof checks, the signature hash, and signature
+verification. The fixtures have prebuilt witnesses and cached prevout hashes.
+Schnorr, stateful SHRINCS, and stateless SHRINCS use signatures of 64, 548, and
+5,777 bytes respectively.
+
+```sh
+dotnet run -c Release -f net10.0 --project NBitcoin.Bench -- --filter '*HashcoverBench*' --job short
+```
+
+A short smoke run on Windows 11 x64, .NET 10.0.9 and an AMD Ryzen AI 9 365 gave
+these medians with one launch and three 100 ms iterations. The small sample
+shows the measured paths and allocations.
+
+| Witness | Median | Managed allocation |
+| --- | ---: | ---: |
+| Schnorr | 285.6 µs | 7.38 KiB/op |
+| Stateful SHRINCS | 57.7 µs | 7.42 KiB/op |
+| Stateless SHRINCS | 344.1 µs | 12.53 KiB/op |
