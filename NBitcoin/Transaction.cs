@@ -1886,25 +1886,21 @@ namespace NBitcoin
 				throw new ArgumentNullException(nameof(cache));
 			if (!(cache is TaprootReadyPrecomputedTransactionData transactionData))
 				throw new ArgumentException("The PrecomputedTransactionData should be created using TaprootReadyPrecomputedTransactionData(Transaction tx, TxOut[] spentOutputs)", nameof(cache));
-			byte ext_flag, key_version = 0;
+			byte ext_flag;
 			switch (executionData.HashVersion)
 			{
 				case HashVersion.Taproot:
+					if (executionData.KeyVersion != 0)
+						throw new ArgumentException("KeyVersion requires a tapscript leaf.", nameof(executionData));
 					ext_flag = 0;
-					// key_version is not used and left uninitialized.
 					break;
 				case HashVersion.Tapscript:
 					ext_flag = 1;
-					// key_version must be 0 for now, representing the current version of
-					// 32-byte public keys in the tapscript signature opcode execution.
-					// An upgradable public key version (with a size not 32-byte) may
-					// request a different key_version with a new sigversion.
-					key_version = 0;
 					break;
 				default:
 					throw new InvalidOperationException("Error 20938: This should never happen, report to NBitcoin developers");
 			}
-			if (executionData.InputIndex >= this.Inputs.Count)
+			if (executionData.InputIndex < 0 || executionData.InputIndex >= this.Inputs.Count)
 				throw new ArgumentException("in_pos should be less than the number of inputs in the transaction", nameof(executionData.InputIndex));
 
 			var ss = CreateHashWriter(executionData.HashVersion, "TapSighash");
@@ -1935,7 +1931,6 @@ namespace NBitcoin
 				ss.ReadWrite(transactionData.HashOutputsSingle);
 			}
 
-			// Note annex has not purpose yet, so we don't nee it
 			// Data about the input/prevout being spent
 			byte spend_type = (byte)((ext_flag << 1) + (executionData.AnnexHash is uint256 ? 1 : 0));
 
@@ -1952,9 +1947,9 @@ namespace NBitcoin
 				ss.ReadWrite((uint)executionData.InputIndex);
 			}
 
-			if (executionData.AnnexHash is uint256)
+			if (executionData.AnnexHash is uint256 annexHash)
 			{
-				ss.ReadWrite(executionData.AnnexHash);
+				ss.ReadWrite(annexHash);
 			}
 
 			// Data about the output (if only one).
@@ -1971,7 +1966,7 @@ namespace NBitcoin
 			if (executionData.HashVersion == HashVersion.Tapscript)
 			{
 				ss.ReadWrite(executionData.TapleafHash);
-				ss.Inner.WriteByte(key_version);
+				ss.Inner.WriteByte(executionData.KeyVersion);
 				ss.ReadWrite(executionData.CodeseparatorPosition);
 			}
 			return GetHash(ss);

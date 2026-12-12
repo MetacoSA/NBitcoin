@@ -68,6 +68,11 @@ namespace NBitcoin.Policy
 				throw new ArgumentNullException(nameof(validator));
 			var transaction = validator.Transaction;
 			List<TransactionPolicyError> errors = new List<TransactionPolicyError>();
+#if HAS_SPAN
+			var profile = validator.ScriptVerify;
+			bool hashcover = profile.HasFlag(NBitcoin.ScriptVerify.Witness | NBitcoin.ScriptVerify.P2MR);
+			bool checkShrincs = profile.HasFlag(NBitcoin.ScriptVerify.Witness | NBitcoin.ScriptVerify.Taproot | NBitcoin.ScriptVerify.CheckShrincs);
+#endif
 			foreach (var input in validator.Transaction.Inputs.AsIndexedInputs())
 			{
 				if (this.ScriptVerify is NBitcoin.ScriptVerify)
@@ -91,18 +96,33 @@ namespace NBitcoin.Policy
 				{
 					errors.Add(new InputPolicyError("All operation should be canonical push", input));
 				}
+#if HAS_SPAN
+				var spentScript = validator.SpentOutputs[input.Index].ScriptPubKey;
+				if (HashcoverWitnessPolicy.AppliesTo(spentScript, profile) &&
+					HashcoverWitnessPolicy.Check(spentScript, txin.WitScript, profile) is string message)
+					errors.Add(new InputPolicyError(message, input));
+#endif
 			}
 
 			if (CheckScriptPubKey)
 			{
 				foreach (var txout in transaction.Outputs.AsCoins())
 				{
+#if HAS_SPAN
+					if (hashcover && Strategy == StandardTransactionPolicyStrategy.Instance &&
+						txout.TxOut.ScriptPubKey.IsScriptType(ScriptType.P2MR))
+						continue;
+#endif
 					if (!Strategy.IsStandardOutput(txout.TxOut))
 						errors.Add(new OutputPolicyError("Non-Standard scriptPubKey", (int)txout.Outpoint.N));
 				}
 			}
 
 			int txSize = transaction.GetSerializedSize();
+#if HAS_SPAN
+			if (hashcover || checkShrincs)
+				txSize = transaction.GetVirtualSize();
+#endif
 			if (MaxTransactionSize != null)
 			{
 				if (txSize >= MaxTransactionSize.Value)

@@ -140,6 +140,12 @@ namespace NBitcoin
 		DiscourageOpSuccess = (1U << 19),
 		// Making unknown public key versions (in BIP 342 scripts) non-standard
 		DiscourageUpgradablePubKeyType = (1U << 20),
+		/// <summary>Validate native version-2 P2MR witness programs (BIP360 draft).</summary>
+		P2MR = (1U << 21),
+		/// <summary>Enable the proposed CHECKSHRINCS opcodes in 0xc0 tapscript.</summary>
+		CheckShrincs = (1U << 22),
+		/// <summary>Use the large witness element rules deployed on SHRINCSnet for CHECKSHRINCS scripts.</summary>
+		RestrictLargeTapscriptElements = (1U << 23),
 
 		/// <summary>
 		/// Mandatory script verification flags that all new blocks must comply with for
@@ -176,6 +182,11 @@ namespace NBitcoin
 			| DiscourageUpgradableTaprootVersion
 			| DiscourageOpSuccess
 			| DiscourageUpgradablePubKeyType,
+
+		/// <summary>Standard verification with the Hashcover P2MR and CHECKSHRINCS drafts.</summary>
+		Hashcover = Standard | P2MR | CheckShrincs,
+		/// <summary>Standard verification for Hashcover script paths on SHRINCSnet.</summary>
+		ShrincsnetHashcover = Hashcover | RestrictLargeTapscriptElements,
 
 
 		/// <summary>
@@ -380,7 +391,10 @@ namespace NBitcoin
 		OP_NOP8 = 0xb7,
 		OP_NOP9 = 0xb8,
 		OP_NOP10 = 0xb9,
-		OP_CHECKSIGADD = 0xba
+		OP_CHECKSIGADD = 0xba,
+		OP_CHECKSHRINCS = 0xd2,
+		OP_CHECKSHRINCSVERIFY = 0xd3,
+		OP_CHECKSHRINCSADD = 0xd4
 	}
 	public enum HashVersion
 	{
@@ -406,6 +420,7 @@ namespace NBitcoin
 		P2WSH,
 		MultiSig,
 		Taproot,
+		P2MR,
 	}
 
 	public class ScriptSigs
@@ -757,6 +772,8 @@ namespace NBitcoin
 					return PayToMultiSigTemplate.Instance.CheckScriptPubKey(this);
 				case ScriptType.Taproot:
 					return PayToTaprootTemplate.Instance.CheckScriptPubKey(this);
+				case ScriptType.P2MR:
+					return PayToP2MRTemplate.Instance.CheckScriptPubKey(this);
 				default:
 					throw new ArgumentOutOfRangeException(nameof(type), type, "The value is not a valid script type");
 			}
@@ -797,6 +814,8 @@ namespace NBitcoin
 		/// <returns></returns>
 		public BitcoinAddress? GetDestinationAddress(Network network)
 		{
+			if (network?.SupportsP2MRAddressByDefault == true && BitcoinP2MRAddress.FromScriptPubKey(this, network) is { } p2mr)
+				return p2mr;
 			var dest = GetDestination();
 			return dest == null ? null : dest.GetAddress(network);
 		}

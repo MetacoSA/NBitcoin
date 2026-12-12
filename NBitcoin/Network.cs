@@ -144,7 +144,8 @@ namespace NBitcoin
 		WITNESS_PUBKEY_ADDRESS,
 		WITNESS_SCRIPT_ADDRESS,
 		TAPROOT_ADDRESS,
-		BLINDED_ADDRESS
+		BLINDED_ADDRESS,
+		P2MR_ADDRESS
 	}
 
 	public partial class Network
@@ -155,6 +156,9 @@ namespace NBitcoin
 		}
 		internal byte[][] base58Prefixes = new byte[13][];
 		internal Bech32Encoder[] bech32Encoders = new Bech32Encoder[3];
+		internal bool SupportsP2MRAddressByDefault =>
+			Name == ShrincsnetSettings.Name ||
+			(bech32Encoders.Length > (int)Bech32Type.P2MR_ADDRESS && bech32Encoders[(int)Bech32Type.P2MR_ADDRESS] is not null);
 
 		public String UriScheme { get; internal set; }
 		public uint MaxP2PVersion
@@ -165,7 +169,10 @@ namespace NBitcoin
 
 		public Bech32Encoder? GetBech32Encoder(Bech32Type type, bool throws)
 		{
-			var encoder = bech32Encoders[(int)type];
+			var index = (int)type;
+			var encoder = type == Bech32Type.P2MR_ADDRESS && (index >= bech32Encoders.Length || bech32Encoders[index] is null)
+				? bech32Encoders[(int)Bech32Type.WITNESS_SCRIPT_ADDRESS]
+				: bech32Encoders[index];
 			if (encoder == null && throws)
 				throw Bech32NotSupported(type);
 			return encoder;
@@ -912,6 +919,8 @@ namespace NBitcoin
 				}
 				else
 				{
+					while (bech32Encoders.Count < index)
+						bech32Encoders.Add(null!);
 					bech32Encoders.Add(kv.Value);
 				}
 			}
@@ -1112,6 +1121,11 @@ namespace NBitcoin
 						candidate = new BitcoinWitScriptAddress(str.ToLowerInvariant(), bytes, this);
 					if (witVersion == 1 && bytes.Length == 32 && type == Bech32Type.TAPROOT_ADDRESS)
 						candidate = new TaprootAddress(str.ToLowerInvariant(), bytes, this);
+					if (witVersion == 2 && bytes.Length == 32 &&
+						(type == Bech32Type.P2MR_ADDRESS ||
+						 (type == Bech32Type.WITNESS_SCRIPT_ADDRESS && encoder == GetBech32Encoder(Bech32Type.P2MR_ADDRESS, false) &&
+						  (targetType == typeof(BitcoinP2MRAddress) || SupportsP2MRAddressByDefault))))
+						candidate = new BitcoinP2MRAddress(str.ToLowerInvariant(), bytes, this);
 					if (candidate != null && targetType.GetTypeInfo().IsAssignableFrom((candidate.GetType().GetTypeInfo())))
 						return candidate;
 				}

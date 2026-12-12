@@ -10,6 +10,8 @@ The best documentation available is our [eBook](https://programmingblockchain.gi
 
 You can also browse the API easily through [the API reference](https://metacosa.github.io/NBitcoin/api/index.html).
 
+See the [SHRINCS guide](docs/articles/shrincs.md) for standalone hash-based signatures and the [Hashcover guide](docs/articles/hashcover.md) for experimental Bitcoin script integration.
+
 # How to use ?
 
 In .NET Core:
