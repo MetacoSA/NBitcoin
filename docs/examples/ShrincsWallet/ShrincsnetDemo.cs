@@ -26,13 +26,13 @@ internal static class ShrincsnetDemo
 		var rate = new FeeRate(2m);
 		Console.WriteLine($"Receive: {wallet.Address}");
 		Console.WriteLine($"Change:  {changeWallet.Address}");
-		Console.WriteLine($"Required network checkpoint: block {ShrincsnetWallet.HashcoverActivationHeight} ({ShrincsnetWallet.ActivationBlockHash}).");
+		Console.WriteLine($"Required network checkpoint: block {ShrincsnetSettings.HashcoverActivationHeight} ({ShrincsnetSettings.ActivationBlockHash}).");
 		Show("Schnorr", wallet.Spend(coin, payment, changeWallet.ScriptPubKey, rate, receiveKey));
 		Show("Stateless SHRINCS", wallet.Spend(coin, payment, changeWallet.ScriptPubKey, rate, receivePq));
 
 		void Show(string path, Transaction signed)
 		{
-			var decoded = Transaction.Parse(signed.ToHex(), Network.TestNet);
+			var decoded = Transaction.Parse(signed.ToHex(), Bitcoin.Instance.Shrincsnet);
 			if (!wallet.VerifySpend(decoded, coin))
 				throw new InvalidOperationException("The draft witness failed local verification.");
 			Console.WriteLine($"{path}: {decoded.Inputs[0].WitScript.GetUnsafePush(0).Length:N0} B signature, " +

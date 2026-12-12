@@ -2,7 +2,6 @@
 using System;
 using System.Security.Cryptography;
 using NBitcoin.Crypto;
-using NBitcoin.DataEncoders;
 using static NBitcoin.Examples.ShrincsWallet;
 
 namespace NBitcoin.Examples
@@ -10,13 +9,6 @@ namespace NBitcoin.Examples
 	/// <summary>Two-leaf Hashcover P2MR policy for the SHRINCSnet test signet.</summary>
 	public sealed class ShrincsnetWallet
 	{
-		public const string SignetChallenge = "512103e315631984f5d5cbe7e95fe0cf05e9807e90a951c63fa4c01935e59286fb612551ae";
-		public const uint NetworkMagic = 0x984eae2d;
-		public const string GenesisHash = "00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef6";
-		public const int HashcoverActivationHeight = 1850;
-		public const string ActivationBlockHash = "0000017290092a4e4828d1831cbe749c56fb938e8c1fb87e784825f31a91bf3f";
-		public const string ExplorerApi = "https://mempool.shrincsnet.com/api";
-
 		private readonly TaprootInternalPubKey schnorr;
 		private readonly ShrincsPublicKey shrincs;
 		private readonly byte[] schnorrLeaf;
@@ -38,7 +30,7 @@ namespace NBitcoin.Examples
 				? (schnorrLeafHash, shrincsLeafHash) : (shrincsLeafHash, schnorrLeafHash);
 			byte[] root = TaggedHash("TapBranch"u8, [.. left, .. right]);
 			ScriptPubKey = OutputScript(root);
-			Address = Encoders.Bech32("tb").Encode(2, root);
+			Address = Bitcoin.Instance.Shrincsnet.GetBech32Encoder(Bech32Type.TAPROOT_ADDRESS, true)!.Encode(2, root);
 		}
 
 		public Script ScriptPubKey { get; }
@@ -91,7 +83,7 @@ namespace NBitcoin.Examples
 				throw new ArgumentException("The coin does not match this P2MR policy.", nameof(coin));
 			if (feeRate.SatoshiPerByte <= 0m)
 				throw new ArgumentOutOfRangeException(nameof(feeRate));
-			return CreateSpend(Network.TestNet, coin, payment, change, feeRate,
+			return CreateSpend(Bitcoin.Instance.Shrincsnet, coin, payment, change, feeRate,
 				Witness(new byte[signatureSize], leaf, siblingHash));
 		}
 

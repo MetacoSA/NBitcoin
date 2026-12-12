@@ -1,5 +1,8 @@
 #if HAS_SPAN
+using System;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Threading.Tasks;
 using NBitcoin.Crypto;
 using NBitcoin.DataEncoders;
 using NBitcoin.Examples;
@@ -10,6 +13,36 @@ namespace NBitcoin.Tests
 	[Trait("UnitTest", "UnitTest")]
 	public class ShrincsnetWalletTests
 	{
+		[Fact]
+		public async Task RegistersTheCustomSignetOnceWithoutChangingDefaultSignet()
+		{
+			var bitcoin = Bitcoin.Instance;
+			var signet = bitcoin.Signet;
+			var attempts = Enumerable.Range(0, 16).Select(_ => Task.Run(() => bitcoin.Shrincsnet));
+			var networks = await Task.WhenAll(attempts);
+			var network = networks[0];
+			Assert.All(networks, item => Assert.Same(network, item));
+			Assert.Same(network, Network.GetNetwork("shrincsnet"));
+			Assert.Same(network, bitcoin.GetNetwork(new ChainName("shrincsnet")));
+			Assert.Same(signet, bitcoin.Signet);
+			Assert.Same(signet, Network.GetNetwork("signet"));
+			Assert.NotEqual(signet.Magic, network.Magic);
+			Assert.Equal(TimeSpan.FromSeconds(600), signet.Consensus.PowTargetSpacing);
+			Assert.Equal(TimeSpan.FromSeconds(150), network.Consensus.PowTargetSpacing);
+			Assert.Equal(8064, network.Consensus.DifficultyAdjustmentInterval);
+			Assert.Equal(38333, network.DefaultPort);
+			Assert.Equal(38332, network.RPCPort);
+			Assert.Equal("shrincsnet.com", Assert.Single(network.DNSSeeds).Host);
+			Assert.Empty(network.SeedNodes);
+			Assert.Equal(ShrincsnetSettings.GenesisHash, network.GetGenesis().GetHash().ToString());
+			Assert.Equal(signet.GetGenesis().GetHash(), network.GetGenesis().GetHash());
+			byte[] challenge = Encoders.Hex.DecodeData(ShrincsnetSettings.Challenge);
+			byte[] digest = SHA256.HashData(SHA256.HashData([(byte)challenge.Length, .. challenge]));
+			Assert.Equal(digest[..4], network.MagicBytes);
+			Assert.Equal(new byte[] { 0x2d, 0xae, 0x4e, 0x98 }, network.MagicBytes);
+			Assert.Throws<ArgumentException>(() => bitcoin.InitCustomSignet(SignetSettings.Default with { Name = "SHRINCSnet" }));
+		}
+
 		[Fact]
 		public void MatchesIndependentlyVerifiedTaggedRoot()
 		{
@@ -45,7 +78,7 @@ namespace NBitcoin.Tests
 
 			void Check(Transaction tx, int[] witnessSizes, int vsize)
 			{
-				var parsed = Transaction.Parse(tx.ToHex(), Network.TestNet);
+				var parsed = Transaction.Parse(tx.ToHex(), Bitcoin.Instance.Shrincsnet);
 				Assert.True(policy.VerifySpend(parsed, coin));
 				var witness = parsed.Inputs[0].WitScript;
 				Assert.Equal(witnessSizes, Enumerable.Range(0, witness.PushCount).Select(i => witness.GetUnsafePush(i).Length));
