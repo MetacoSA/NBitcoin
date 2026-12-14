@@ -16,6 +16,7 @@ Currently supported altcoins are:
 * LBRYCredits
 * Liquid
 * Litecoin
+* MazaCoin
 * Monacoin
 * MonetaryUnit
 * Polis
