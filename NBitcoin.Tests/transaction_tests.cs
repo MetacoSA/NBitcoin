@@ -1135,6 +1135,35 @@ namespace NBitcoin.Tests
 
 		[Fact]
 		[Trait("UnitTest", "UnitTest")]
+		public void TransactionBuilderRoundsUpFractionalFees()
+		{
+			// Replay the two P2WPKH inputs from btcpayserver/btcpayserver#7814.
+			var original = Transaction.Parse(
+				"02000000000102c6f27216f8cc64be536bd0656a5b3b51e661773dae4f2317668e262e6b9bf93c0100000000fdffffff" +
+				"f1d2ab5397bcfcec1d1de4d87f71010eaa2e7520ba6fbc2a349f046e62286ac20100000000fdffffff" +
+				"0242fe0d000000000017a9142bbd71942d60b7033d631c569c8ad9f620bde278871ef114000000000016001476cb6fbb455cbd42c05ee74c864d484c06674184" +
+				"024730440220194f323b50af1c3e8663d958e055314c6082fa6180f05cf97cb49e101e1d63ef02207cc85cd1bb3fe577430d9799f563817618f4a94219273c65b6752171c200d6f301" +
+				"2103e483947f31eac1ebede0be30de4fa08b9d08ac1f918e1a6e12f761f1efe35f06" +
+				"0247304402200da0ce06b97159ba4cfab7242cc56042a2910b08c853b6157d2cc1648579451d02204bfbfcad17a5f0ad94657beb3abc83fd75895e1d05d3c4a73a7ed99d3cc84fa001" +
+				"2102027db1e0928c510bf12c92227651a942a4070d4d049b21d2debe39b0e971755200000000", Network);
+			var amounts = new[] { 1_105_262L, 1_184_267L };
+			var coins = original.Inputs.Select((input, i) =>
+				new Coin(input.PrevOut, new TxOut(Money.Satoshis(amounts[i]), new PubKey(input.WitScript[1]).WitHash))).ToArray();
+			Assert.Equal(209, original.GetVirtualSize());
+			Assert.Equal(Money.Satoshis(25L), original.GetFee(coins));
+
+			var builder = Network.CreateTransactionBuilder()
+				.AddCoins(coins)
+				.Send(original.Outputs[0].ScriptPubKey, original.Outputs[0].Value)
+				.SendAllRemaining(original.Outputs[1].ScriptPubKey)
+				.SendEstimatedFees(new FeeRate(0.123m));
+			var rebuilt = builder.BuildTransaction(false);
+			Assert.Equal(210, builder.EstimateSize(rebuilt, true));
+			Assert.Equal(Money.Satoshis(26L), rebuilt.GetFee(coins));
+		}
+
+		[Fact]
+		[Trait("UnitTest", "UnitTest")]
 		public void TransactionBuilderRefundsFeeAfterMergingOutputs()
 		{
 			var sender = new Key().PubKey.GetScriptPubKey(ScriptPubKeyType.Segwit);
