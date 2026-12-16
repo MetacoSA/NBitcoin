@@ -480,7 +480,7 @@ namespace NBitcoin
 		internal class TransactionSigningContext
 		{
 			public TransactionSigningContext(TransactionBuilder builder, PSBT psbt, SigningOptions signingOptions)
-				: this(builder, psbt, null, psbt.GetSigningOptions(signingOptions))
+				: this(builder, psbt, null, signingOptions, true)
 			{
 			}
 			public TransactionSigningContext(TransactionBuilder builder, Transaction transaction, PSBTVersion psbtVersion, SigningOptions signingOptions)
@@ -498,11 +498,17 @@ namespace NBitcoin
 				return tx;
 			}
 
-			public TransactionSigningContext(TransactionBuilder builder, PSBT psbt, Transaction? transaction, SigningOptions signingOptions)
+			public TransactionSigningContext(TransactionBuilder builder, PSBT psbt, Transaction? transaction, SigningOptions signingOptions,
+				bool usePSBTSigningOptions = false)
 			{
 				Builder = builder;
 				Transaction = transaction;
 				PSBT = psbt;
+#if HAS_SPAN
+				builder.hashcover?.Prepare(psbt, builder);
+#endif
+				if (usePSBTSigningOptions)
+					signingOptions = psbt.GetSigningOptions(signingOptions);
 				if (signingOptions.PrecomputedTransactionData is null)
 				{
 					signingOptions = signingOptions.Clone();
@@ -1079,6 +1085,50 @@ namespace NBitcoin
 				throw new ArgumentNullException(nameof(psbt));
 			return AddCoins(psbt.Inputs.Select(p => p.GetSignableCoin()).Where(p => p != null).ToArray());
 		}
+
+#if HAS_SPAN
+		private HashcoverBuilderExtension? hashcover;
+
+		public TransactionBuilder AddHashcoverSpend(Coin coin, HashcoverSpendPath path, IEnumerable<int> maximumStackElementSizes,
+			Func<PSBTInput, IEnumerable<byte[]>?> satisfy, Action<PSBTInput>? sign = null,
+			ScriptVerify scriptVerify = ScriptVerify.Hashcover)
+		{
+			var extension = hashcover ?? new HashcoverBuilderExtension();
+			extension.Add(coin, path, maximumStackElementSizes, satisfy, sign, scriptVerify);
+			if (hashcover is null)
+			{
+				hashcover = extension;
+				Extensions.Insert(0, extension);
+			}
+			StandardTransactionPolicy.ScriptVerify = (StandardTransactionPolicy.ScriptVerify ?? ScriptVerify.Standard) | scriptVerify;
+			return AddCoins(coin);
+		}
+
+		public TransactionBuilder AddHashcoverSpend(Coin coin, HashcoverSpendPath path, Key key,
+			TaprootSigHash sighash = TaprootSigHash.Default, uint codeSeparatorPosition = uint.MaxValue,
+			ScriptVerify scriptVerify = ScriptVerify.Hashcover)
+		{
+			if (key is null)
+				throw new ArgumentNullException(nameof(key));
+			var publicKey = key.PubKey.TaprootInternalKey;
+			return AddHashcoverSpend(coin, path, [sighash == TaprootSigHash.Default ? 64 : 65],
+				input => input.GetHashcoverSignature(path, publicKey, codeSeparatorPosition) is TaprootSignature signature ? [signature.ToBytes()] : null,
+				input => input.SignHashcover(path, key, sighash, codeSeparatorPosition), scriptVerify);
+		}
+
+		public TransactionBuilder AddHashcoverSpend(Coin coin, HashcoverSpendPath path, ShrincsPrivateKey key,
+			TaprootSigHash sighash = TaprootSigHash.Default, uint codeSeparatorPosition = uint.MaxValue, IShrincsState? state = null,
+			bool randomized = false, ScriptVerify scriptVerify = ScriptVerify.Hashcover)
+		{
+			if (key is null)
+				throw new ArgumentNullException(nameof(key));
+			var publicKey = key.PubKey;
+			var maxSize = ShrincsPublicKey.StatelessSignatureSize + (sighash == TaprootSigHash.Default ? 0 : 1);
+			return AddHashcoverSpend(coin, path, [maxSize],
+				input => input.GetHashcoverSignature(path, publicKey, codeSeparatorPosition) is ShrincsTransactionSignature signature ? [signature.ToBytes()] : null,
+				input => input.SignHashcover(path, key, sighash, codeSeparatorPosition, state, randomized), scriptVerify);
+		}
+#endif
 
 		/// <summary>
 		/// Set the name of this group (group are separated by call to Then())
@@ -2473,6 +2523,15 @@ namespace NBitcoin
 				var coin = FindSignableCoin(txin) ?? FindCoin(txin.PrevOut);
 				if (coin == null)
 					throw CoinNotFound(txin);
+#if HAS_SPAN
+				if (hashcover is not null && hashcover.TryGetMaximumWitnessSize(txin.PrevOut, out var maximumWitnessSize))
+				{
+					hasWitness = true;
+					baseSize++;
+					witSize += maximumWitnessSize;
+					continue;
+				}
+#endif
 				if (!coin.IsMalleable)
 					hasWitness = true;
 				else

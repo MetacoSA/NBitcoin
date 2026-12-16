@@ -1,2 +1,8 @@
 - name: Introduction
   href: intro.md
+- name: SHRINCS signatures
+  href: shrincs.md
+- name: Hashcover and P2MR
+  href: hashcover.md
+- name: Hashcover transactions and PSBTs
+  href: hashcover-psbt.md

@@ -44,6 +44,13 @@
   <ItemGroup Condition=" '$(TargetFramework)' == 'net472' ">
     <Reference Include="System.Net.Http" />
   </ItemGroup>
+  <ItemGroup Condition=" '$(TargetFramework)' == 'net10.0' And '$(TargetFrameworkOverride)' != 'netstandard2.0' ">
+    <Compile Include="..\docs\examples\ShrincsWallet\ShrincsWallet.cs" Link="Examples\ShrincsWallet.cs" />
+    <Compile Include="..\docs\examples\ShrincsWallet\ShrincsnetWallet.cs" Link="Examples\ShrincsnetWallet.cs" />
+    <None Update="data\shrincs-wallet\hashcover-p2mr.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="data\p2mr\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="data\hashcover\pq_script_assets.json.gz" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <None Include="App.config" />
     <None Include="data\.cookie">
@@ -170,6 +177,9 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Update="data\musig\*.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="data\shrincs\*.csv">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Update="data\bip-0341\*.json">
