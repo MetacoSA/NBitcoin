@@ -69,13 +69,13 @@ namespace NBitcoin
 		}
 
 		/// <summary>
-		/// Get fee for the size
+		/// Get the fee for the virtual size, rounded up to whole satoshis.
 		/// </summary>
 		/// <param name="virtualSize">Size in bytes</param>
 		/// <returns></returns>
 		public Money GetFee(int virtualSize)
 		{
-			Money nFee = _FeePerK.Satoshi * virtualSize / 1000;
+			Money nFee = Money.Satoshis(Math.Ceiling(SatoshiPerByte * virtualSize));
 			if (nFee == Money.Zero)
 				nFee = Money.Satoshis(1.0m);
 			return nFee;

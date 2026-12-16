@@ -684,6 +684,7 @@ namespace NBitcoin.Tests
 		{
 			Assert.Equal(Money.Satoshis(1L), new FeeRate(0.5m).GetFee(1));
 			Assert.Equal(Money.Satoshis(3L), new FeeRate(3m).GetFee(1));
+			Assert.Equal(Money.Satoshis(26L), new FeeRate(0.123m).GetFee(204));
 		}
 
 		[Fact]
