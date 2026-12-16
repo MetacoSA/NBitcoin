@@ -45,6 +45,7 @@ namespace NBitcoin.Altcoins
 		public static Neblio Neblio { get; } = Neblio.Instance;
 		public static Triptourcoin Triptourcoin { get; } = Triptourcoin.Instance;
 		public static WAM WAM { get; } = WAM.Instance;
+		public static MazaCoin MazaCoin { get; } = MazaCoin.Instance;
 
 		public static IEnumerable<INetworkSet> GetAll()
 		{
@@ -84,6 +85,7 @@ namespace NBitcoin.Altcoins
 			yield return Neblio;
 			yield return Triptourcoin;
 			yield return WAM;
+			yield return MazaCoin;
 		}
 	}
 }
