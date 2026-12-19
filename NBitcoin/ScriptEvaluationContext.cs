@@ -79,6 +79,9 @@ namespace NBitcoin
 		ShrincsSigSize,
 		ShrincsSigHashtype,
 		ShrincsSig,
+		P521SigSize,
+		P521SigHashType,
+		P521Sig,
 		LargeElement,
 		MissingSpentOutputs
 	}
@@ -184,6 +187,45 @@ namespace NBitcoin
 			if (!parsed.Verify(new ShrincsPublicKey(publicKey), Transaction, precomputed, data))
 			{
 				error = ScriptError.ShrincsSig;
+				return false;
+			}
+			error = ScriptError.OK;
+			return true;
+		}
+
+		internal bool CheckP521Signature(byte[] signature, byte[] publicKey, ExecutionData executionData, out ScriptError error)
+		{
+			if (!P521TransactionSignature.TryParse(signature, out var parsed, out error))
+				return false;
+			if (RequiredTaprootSigHash is TaprootSigHash required && parsed.SigHash != required)
+			{
+				error = ScriptError.P521SigHashType;
+				return false;
+			}
+			if (((byte)parsed.SigHash & Transaction.SIGHASH_OUTPUT_MASK) == (byte)TaprootSigHash.Single && Index >= Transaction.Outputs.Count)
+			{
+				error = ScriptError.P521SigHashType;
+				return false;
+			}
+			if (!(_PrecomputedTransactionData is TaprootReadyPrecomputedTransactionData precomputed) ||
+				precomputed.SpentOutputs.Length != Transaction.Inputs.Count)
+			{
+				error = ScriptError.MissingSpentOutputs;
+				return false;
+			}
+			if (!P521PublicKey.TryCreate(publicKey, out var key))
+			{
+				error = ScriptError.P521Sig;
+				return false;
+			}
+			var data = new TaprootExecutionData(Index, executionData.TapleafHash)
+			{
+				AnnexHash = executionData.AnnexHash,
+				CodeseparatorPosition = executionData.CodeseparatorPosition
+			};
+			if (!parsed.Verify(key, Transaction, precomputed, data))
+			{
+				error = ScriptError.P521Sig;
 				return false;
 			}
 			error = ScriptError.OK;
@@ -729,7 +771,7 @@ namespace NBitcoin
 				if (!this.ScriptVerify.HasFlag(ScriptVerify.Taproot))
 					return SetSuccess(ScriptError.OK);
 				if (stack.Count == 0) return SetError(ScriptError.WitnessProgramEmpty);
-				if ((ScriptVerify & ScriptVerify.CheckShrincs) != 0)
+				if ((ScriptVerify & (ScriptVerify.CheckShrincs | ScriptVerify.P521)) != 0)
 					checker.PrecomputeSingleSpentOutput();
 				if (stack.Count >= 2 && stack.First() is byte[] b && b.Length > 0 && b[0] == ANNEX_TAG)
 				{
@@ -1922,6 +1964,7 @@ namespace NBitcoin
 			return SetSuccess(ScriptError.OK);
 		}
 		const long VALIDATION_WEIGHT_PER_SIGOP_PASSED = 50;
+		const long P521_VALIDATION_WEIGHT = 201;
 
 		private bool EvalChecksig(byte[] sig, byte[] pubkey, Script s, int pbegincodehash, TransactionChecker checker, HashVersion sigversion, out bool success)
 		{
@@ -2010,11 +2053,12 @@ namespace NBitcoin
      *    the script execution fails when using non-empty invalid signature.
      */
 			success = !(sig.Length is 0);
+			bool p521 = (ScriptVerify & ScriptVerify.P521) != 0 && pubkey.Length == P521PublicKey.Size;
 			if (success)
 			{
 				// Implement the sigops/witnesssize ratio test.
 				// Passing with an upgradable public key version is also counted.
-				ExecutionData.ValidationWeightLeft -= VALIDATION_WEIGHT_PER_SIGOP_PASSED;
+				ExecutionData.ValidationWeightLeft -= p521 ? P521_VALIDATION_WEIGHT : VALIDATION_WEIGHT_PER_SIGOP_PASSED;
 				if (ExecutionData.ValidationWeightLeft < 0)
 					return SetError(ScriptError.TapscriptValidationWeight);
 			}
@@ -2024,6 +2068,11 @@ namespace NBitcoin
 			else if (pubkey.Length is 32)
 			{
 				if (success && !checker.CheckSchnorrSignature(sig, pubkey, sigversion, ExecutionData, out var err))
+					return SetError(err);
+			}
+			else if (p521)
+			{
+				if (success && !checker.CheckP521Signature(sig, pubkey, ExecutionData, out var err))
 					return SetError(err);
 			}
 			else

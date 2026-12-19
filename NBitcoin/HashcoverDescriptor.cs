@@ -141,6 +141,10 @@ namespace NBitcoin
 						var shrincs = DecodeFixed(Token(')'), ShrincsPublicKey.Size);
 						var plain = ScriptLeaf(new Script(Op.GetPushOp(shrincs), OpcodeType.OP_CHECKSHRINCS));
 						return _ => plain;
+					case "p521":
+						var p521 = new P521PublicKey(DecodeFixed(Token(')'), P521PublicKey.Size));
+						var p521Leaf = ScriptLeaf(new Script(Op.GetPushOp(p521.ToBytes()), OpcodeType.OP_CHECKSIG));
+						return _ => p521Leaf;
 					case "tagged_shrincs":
 						var deriveKey = ReadExtendedKey(Token(','));
 						Expect(',');

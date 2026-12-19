@@ -10,9 +10,14 @@ if (args is ["--shrincsnet"])
 	ShrincsnetDemo.Run();
 	return;
 }
+if (args is ["--hashstone"])
+{
+	HashstoneDemo.Run();
+	return;
+}
 if (args.Length != 0)
 {
-	Console.Error.WriteLine("Usage: ShrincsWallet [--shrincsnet]");
+	Console.Error.WriteLine("Usage: ShrincsWallet [--shrincsnet|--hashstone]");
 	Environment.ExitCode = 2;
 	return;
 }

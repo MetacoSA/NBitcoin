@@ -4,5 +4,7 @@
   href: shrincs.md
 - name: Hashcover and P2MR
   href: hashcover.md
+- name: Hashstone and P-521
+  href: hashstone.md
 - name: Hashcover transactions and PSBTs
   href: hashcover-psbt.md

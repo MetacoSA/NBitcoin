@@ -47,6 +47,7 @@
   <ItemGroup Condition=" '$(TargetFramework)' == 'net10.0' And '$(TargetFrameworkOverride)' != 'netstandard2.0' ">
     <Compile Include="..\docs\examples\ShrincsWallet\ShrincsWallet.cs" Link="Examples\ShrincsWallet.cs" />
     <Compile Include="..\docs\examples\ShrincsWallet\ShrincsnetWallet.cs" Link="Examples\ShrincsnetWallet.cs" />
+    <Compile Include="..\docs\examples\ShrincsWallet\HashstoneWallet.cs" Link="Examples\HashstoneWallet.cs" />
     <None Update="data\shrincs-wallet\hashcover-p2mr.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="data\p2mr\*.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="data\hashcover\pq_script_assets.json.gz" CopyToOutputDirectory="PreserveNewest" />
@@ -180,6 +181,15 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Update="data\shrincs\*.csv">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="data\p521\*.csv">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="data\p521\*.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="data\p521\*.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <None Update="data\bip-0341\*.json">

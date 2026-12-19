@@ -25,9 +25,10 @@ namespace NBitcoin.Policy
 		{
 			if ((profile & ScriptVerify.Witness) == 0)
 				return false;
-			const ScriptVerify taprootHashcover = ScriptVerify.Taproot | ScriptVerify.CheckShrincs;
+			const ScriptVerify taprootTypes = ScriptVerify.CheckShrincs | ScriptVerify.P521;
 			return ((profile & ScriptVerify.P2MR) != 0 && PayToP2MRTemplate.Instance.CheckScriptPubKey(scriptPubKey)) ||
-				((profile & taprootHashcover) == taprootHashcover && PayToTaprootTemplate.Instance.CheckScriptPubKey(scriptPubKey));
+				((profile & ScriptVerify.Taproot) != 0 && (profile & taprootTypes) != 0 &&
+				 PayToTaprootTemplate.Instance.CheckScriptPubKey(scriptPubKey));
 		}
 
 		internal static string? Check(Script scriptPubKey, WitScript witness, ScriptVerify profile)
@@ -58,22 +59,35 @@ namespace NBitcoin.Policy
 				return "Nonstandard Taproot control block or leaf version";
 			}
 
-			const ScriptVerify relaxedRelay = ScriptVerify.CheckShrincs | ScriptVerify.RestrictLargeTapscriptElements;
+			const ScriptVerify relaxedShrincsRelay = ScriptVerify.CheckShrincs | ScriptVerify.RestrictLargeTapscriptElements;
 			int limit = StandardItemLimit;
-			if ((profile & relaxedRelay) == relaxedRelay)
+			var script = Script.FromBytesUnsafe(witness.GetUnsafePush(witness.PushCount - 2));
+			bool hasShrincs = false;
+			bool hasP521 = false;
+			bool after66 = false;
+			foreach (var opcode in script.ToOps())
 			{
-				var script = Script.FromBytesUnsafe(witness.GetUnsafePush(witness.PushCount - 2));
-				foreach (var opcode in script.ToOps())
+				if (opcode.IsInvalid && opcode.Code <= OpcodeType.OP_PUSHDATA4)
+					break;
+				if (ScriptEvaluationContext.IsCheckShrincs(opcode.Code))
 				{
-					if (opcode.IsInvalid && opcode.Code <= OpcodeType.OP_PUSHDATA4)
-						break;
-					if (ScriptEvaluationContext.IsCheckShrincs(opcode.Code))
-					{
-						limit = ShrincsPublicKey.StatelessSignatureSize + 1;
-						break;
-					}
+					hasShrincs = true;
+					after66 = false;
+					continue;
 				}
+				if (after66 && (opcode.Code == OpcodeType.OP_CHECKSIG ||
+					opcode.Code == OpcodeType.OP_CHECKSIGVERIFY || opcode.Code == OpcodeType.OP_CHECKSIGADD))
+					hasP521 = true;
+				after66 = opcode.Code <= OpcodeType.OP_PUSHDATA4 && opcode.PushData is { Length: P521PublicKey.Size };
 			}
+			bool hashstone = (profile & (ScriptVerify.CheckShrincs | ScriptVerify.P521)) ==
+				(ScriptVerify.CheckShrincs | ScriptVerify.P521);
+			bool relaxShrincs = hasShrincs &&
+				((profile & relaxedShrincsRelay) == relaxedShrincsRelay || hashstone);
+			if (relaxShrincs)
+				limit = ShrincsPublicKey.StatelessSignatureSize + 1;
+			else if (hasP521 && (profile & ScriptVerify.P521) != 0)
+				limit = P521PublicKey.SignatureSize + 1;
 			for (int i = 0; i < witness.PushCount - 2; i++)
 			{
 				if (witness.GetUnsafePush(i).Length > limit)

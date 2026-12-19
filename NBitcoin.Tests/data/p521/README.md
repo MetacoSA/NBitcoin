@@ -1,0 +1,27 @@
+# P-521 and Hashstone fixtures
+
+`test-vectors.csv` is the 19-row `bip-p521-schnorr` vector file from
+`rbitcoin-org/bips` at `e763b36efe1c661eb56c678a6bf3048065a2375f`
+(`bip-p521-schnorr/test-vectors.csv`). SHA-256:
+`7a8be2e7eb2e11489282696bf7a7e332ca7c255bac942debf3c8cb4c6b1bef32`.
+
+`pq_script_assets.json` contains the 49 P-521 script cases extracted from
+`rbitcoin-org/bitcoin` at
+`823292296d5f9aa67df697d483589313d7bb5458`
+(`src/test/data/pq_script_assets.json`). It includes the 44 `p521/` cases and
+the five `p2mr/` P-521 cases, with 23 successes and 26 expected failures.
+SHA-256:
+`41d82ace48d777a4d71ffede32e6e59a4161905dc95ef4f4b402dc6bb9fb98fc`.
+
+`hd-vectors.txt` contains the 18 `libp521/v4` packed66 HD vectors from
+`Roasbeef/libp521` at
+`848ce8e45789d1e3e310203b5d0944752354abce`
+(`testdata/packed66/hd.txt`), covering master generation, hardened and normal
+child derivation, public derivation, chain codes, key identifiers, and the
+146-byte extended-key encoding. SHA-256:
+`77bb13926e6fa9b60f2087e01bcd54970d635b34ebcbd29412dff3fef37ddf10`.
+
+The tests check SHAKE256, every official sign/verify vector, the 49 script
+results including inactive-deployment behavior, P-521 transaction sighashes,
+`libp521/v4` extended-key vectors and round trips, PSBT partials, descriptors,
+builder fee sizing, relay limits, and the offline wallet example.

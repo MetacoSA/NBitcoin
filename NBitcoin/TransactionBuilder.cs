@@ -1128,6 +1128,19 @@ namespace NBitcoin
 				input => input.GetHashcoverSignature(path, publicKey, codeSeparatorPosition) is ShrincsTransactionSignature signature ? [signature.ToBytes()] : null,
 				input => input.SignHashcover(path, key, sighash, codeSeparatorPosition, state, randomized), scriptVerify);
 		}
+
+		public TransactionBuilder AddHashcoverSpend(Coin coin, HashcoverSpendPath path, P521PrivateKey key,
+			TaprootSigHash sighash = TaprootSigHash.Default, uint codeSeparatorPosition = uint.MaxValue,
+			byte[]? auxiliaryRandomness = null, ScriptVerify scriptVerify = ScriptVerify.Hashstone)
+		{
+			if (key is null)
+				throw new ArgumentNullException(nameof(key));
+			var publicKey = key.PubKey;
+			var maxSize = P521PublicKey.SignatureSize + (sighash == TaprootSigHash.Default ? 0 : 1);
+			return AddHashcoverSpend(coin, path, [maxSize],
+				input => input.GetHashcoverSignature(path, publicKey, codeSeparatorPosition) is P521TransactionSignature signature ? [signature.ToBytes()] : null,
+				input => input.SignHashcover(path, key, sighash, codeSeparatorPosition, auxiliaryRandomness), scriptVerify);
+		}
 #endif
 
 		/// <summary>

@@ -13,6 +13,7 @@ namespace NBitcoin
 		private const byte Path = 1;
 		private const byte Schnorr = 2;
 		private const byte Shrincs = 3;
+		private const byte P521 = 4;
 		private const byte FormatVersion = 1;
 		private static ReadOnlySpan<byte> Identifier => "NBitcoin/Hashcover"u8;
 		private static readonly byte[] Prefix = [0xfc, (byte)Identifier.Length, .. Identifier];
@@ -80,6 +81,27 @@ namespace NBitcoin
 			return signature;
 		}
 
+		public static P521TransactionSignature SignHashcover(this PSBTInput input, HashcoverSpendPath path, P521PrivateKey key,
+			TaprootSigHash? sighash = null, uint codeSeparatorPosition = uint.MaxValue, byte[]? auxiliaryRandomness = null)
+		{
+			if (key is null)
+				throw new ArgumentNullException(nameof(key));
+			var mode = PrepareSigning(input, path, sighash, codeSeparatorPosition, out var tx, out var precomputed);
+			var prior = input.GetHashcoverSignature(path, key.PubKey, codeSeparatorPosition);
+			if (prior is not null)
+			{
+				if (prior.SigHash != mode.SigHash)
+					throw new InvalidOperationException("A signature already uses another sighash type.");
+				return prior;
+			}
+			var signature = auxiliaryRandomness is null
+				? P521TransactionSignature.Sign(key, tx, precomputed, mode)
+				: P521TransactionSignature.Sign(key, tx, precomputed, mode, auxiliaryRandomness);
+			StorePath(input, path);
+			input.Unknown[SignatureKey(P521, path, key.PubKey.ToBytes(), codeSeparatorPosition)] = signature.ToBytes();
+			return signature;
+		}
+
 		public static TaprootSignature? GetHashcoverSignature(this PSBTInput input, HashcoverSpendPath path, TaprootInternalPubKey key,
 			uint codeSeparatorPosition = uint.MaxValue)
 		{
@@ -109,6 +131,22 @@ namespace NBitcoin
 			var mode = PrepareSigning(input, path, signature!.SigHash, codeSeparatorPosition, out var tx, out var precomputed);
 			if (!signature.Verify(key, tx, precomputed, mode))
 				throw new FormatException("SHRINCS signature does not match the Hashcover PSBT.");
+			return signature;
+		}
+
+		public static P521TransactionSignature? GetHashcoverSignature(this PSBTInput input, HashcoverSpendPath path, P521PublicKey key,
+			uint codeSeparatorPosition = uint.MaxValue)
+		{
+			if (key is null)
+				throw new ArgumentNullException(nameof(key));
+			CheckPath(input, path);
+			if (!input.Unknown.TryGetValue(SignatureKey(P521, path, key.ToBytes(), codeSeparatorPosition), out var value))
+				return null;
+			if (!P521TransactionSignature.TryParse(value, out var signature))
+				throw new FormatException("Invalid P-521 signature in a Hashcover PSBT.");
+			var mode = PrepareSigning(input, path, signature!.SigHash, codeSeparatorPosition, out var tx, out var precomputed);
+			if (!signature.Verify(key, tx, precomputed, mode))
+				throw new FormatException("P-521 signature does not match the Hashcover PSBT.");
 			return signature;
 		}
 
@@ -285,7 +323,7 @@ namespace NBitcoin
 		private static bool IsKey(ReadOnlySpan<byte> key, byte subtype) => key.Length >= Prefix.Length + 2 &&
 			key.StartsWith(Prefix) && key[Prefix.Length] == subtype && key[Prefix.Length + 1] == FormatVersion;
 
-		private static bool IsKnownField(byte[] key) => IsKey(key, Path) || IsKey(key, Schnorr) || IsKey(key, Shrincs);
+		private static bool IsKnownField(byte[] key) => IsKey(key, Path) || IsKey(key, Schnorr) || IsKey(key, Shrincs) || IsKey(key, P521);
 
 		private static void StorePath(PSBTInput input, HashcoverSpendPath path)
 		{
@@ -357,10 +395,13 @@ namespace NBitcoin
 			foreach (var field in input.Unknown)
 			{
 				bool schnorr = IsKey(field.Key, Schnorr);
-				if (!schnorr && !IsKey(field.Key, Shrincs))
+				bool shrincs = IsKey(field.Key, Shrincs);
+				bool p521 = IsKey(field.Key, P521);
+				if (!schnorr && !shrincs && !p521)
 					continue;
 				var data = field.Key.AsSpan(Prefix.Length + 2);
-				if (data.Length != 36 + (schnorr ? 32 : ShrincsPublicKey.Size) ||
+				int keySize = schnorr ? 32 : shrincs ? ShrincsPublicKey.Size : P521PublicKey.Size;
+				if (data.Length != 36 + keySize ||
 					!paths.TryGetValue(new uint256(data.Slice(0, 32)), out var path))
 					throw new FormatException("A Hashcover PSBT signature has an unknown script path or an invalid key.");
 				uint position = BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(32, 4));
@@ -370,8 +411,14 @@ namespace NBitcoin
 						throw new FormatException("Invalid Hashcover PSBT Schnorr public key.");
 					input.GetHashcoverSignature(path, key, position);
 				}
-				else
+				else if (shrincs)
 					input.GetHashcoverSignature(path, new ShrincsPublicKey(data.Slice(36).ToArray()), position);
+				else
+				{
+					if (!P521PublicKey.TryCreate(data.Slice(36), out var key))
+						throw new FormatException("Invalid Hashcover PSBT P-521 public key.");
+					input.GetHashcoverSignature(path, key, position);
+				}
 			}
 		}
 	}

@@ -146,6 +146,8 @@ namespace NBitcoin
 		CheckShrincs = (1U << 22),
 		/// <summary>Use the large witness element rules deployed on SHRINCSnet for CHECKSHRINCS scripts.</summary>
 		RestrictLargeTapscriptElements = (1U << 23),
+		/// <summary>Validate 66-byte P-521 packed66 keys in BIP 342 signature opcodes.</summary>
+		P521 = (1U << 24),
 
 		/// <summary>
 		/// Mandatory script verification flags that all new blocks must comply with for
@@ -185,6 +187,8 @@ namespace NBitcoin
 
 		/// <summary>Standard verification with the Hashcover P2MR and CHECKSHRINCS drafts.</summary>
 		Hashcover = Standard | P2MR | CheckShrincs,
+		/// <summary>Standard verification with the Hashstone P2MR, CHECKSHRINCS, and P-521 drafts.</summary>
+		Hashstone = Hashcover | P521,
 		/// <summary>Standard verification for Hashcover script paths on SHRINCSnet.</summary>
 		ShrincsnetHashcover = Hashcover | RestrictLargeTapscriptElements,
 

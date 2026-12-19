@@ -1,6 +1,6 @@
 # Hashcover transactions and PSBTs
 
-The Hashcover drafts define the on-chain P2MR script path and the three CHECKSHRINCS opcodes. NBitcoin provides transaction building and PSBT transport for those drafts on .NET 10 and .NET Standard 2.1. Select the draft rules explicitly. For SHRINCSnet, use `Bitcoin.Instance.Shrincsnet` and `ScriptVerify.ShrincsnetHashcover`.
+The Hashcover drafts define the on-chain P2MR script path and the three CHECKSHRINCS opcodes. Hashstone adds 66-byte P-521 keys to the tapscript signature opcodes. NBitcoin provides transaction building and PSBT transport for those drafts on .NET 10 and .NET Standard 2.1. Select the draft rules explicitly. For SHRINCSnet, use `Bitcoin.Instance.Shrincsnet` and `ScriptVerify.ShrincsnetHashcover`. For the Hashstone draft, use `ScriptVerify.Hashstone`.
 
 ## Plan and sign a payment
 
@@ -38,5 +38,6 @@ The current Hashcover drafts leave PSBT transport open. NBitcoin uses [BIP174 pr
 | `01` path | 32-byte SHA-256 of the entire value | Type byte (`01` for P2TR or `02` for P2MR), 4-byte little-endian control-block length, 4-byte little-endian script length, control block, script, optional annex |
 | `02` Schnorr signature | 32-byte path ID, 4-byte little-endian code-separator position, 32-byte x-only public key | BIP342 signature with optional sighash suffix |
 | `03` SHRINCS signature | 32-byte path ID, 4-byte little-endian code-separator position, 48-byte SHRINCS public key | CHECKSHRINCS signature with optional sighash suffix |
+| `04` P-521 signature | 32-byte path ID, 4-byte little-endian code-separator position, 66-byte packed66 P-521 public key | P-521 tapscript signature with optional sighash suffix |
 
 Use `ffffffff` for a script without an executed code separator. The verifier obtains the leaf version from the control byte and checks the path against the spent output. Other PSBT tools can round-trip these proprietary fields as opaque data. Tools need the format to contribute partial signatures or construct the witness. The on-chain witness and the PSBT final-witness field use their existing formats.

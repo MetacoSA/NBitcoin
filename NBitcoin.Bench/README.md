@@ -67,3 +67,36 @@ shows the measured paths and allocations.
 | Schnorr | 285.6 µs | 7.38 KiB/op |
 | Stateful SHRINCS | 57.7 µs | 7.42 KiB/op |
 | Stateless SHRINCS | 344.1 µs | 12.53 KiB/op |
+
+## P-521
+
+These benchmarks cover the managed packed66 P-521 implementation from
+`bip-p521-schnorr`: key generation, deterministic signing, and verification.
+The fixture uses the public secret key `3`, a 32-byte zero message, and zero
+auxiliary randomness. Signing includes the specification's verification check
+after deriving the signature.
+
+```sh
+dotnet run -c Release -f net10.0 --project NBitcoin.Bench -- --filter '*P521Bench*' --job short --iterationTime 100 --iterationCount 3
+dotnet run -c Release -f net10.0 --project NBitcoin.Bench -- --filter '*HashstoneBench*' --job short --iterationTime 100 --iterationCount 3
+```
+
+A short run on Windows 11 x64, .NET 10.0.9, and an AMD Ryzen AI 9 365 shared
+host produced the following three-iteration medians. This is a managed
+BigInteger reference implementation, not libsecp521r1, so these figures give a
+working baseline for correctness and wallet UX rather than consensus-node
+performance.
+
+| Operation | Median | Managed allocation |
+| --- | ---: | ---: |
+| P-521 key generation | 802.5 µs | 10.91 KiB/op |
+| P-521 signing | 23.44 ms | 8.45 MiB/op |
+| P-521 verification | 15.74 ms | 5.70 MiB/op |
+| Hashstone hybrid witness verification | 37.67 ms | 5.63 MiB/op |
+
+## Hashstone
+
+`HashstoneBench` verifies a depth-one P2MR input whose leaf requires both a
+P-521 signature (132 bytes) and a stateless SHRINCS signature (5,777 bytes)
+under `ScriptVerify.Hashstone`. It includes the P2MR proof, tree and signature
+checks, witness parsing, and the shared signature hash.
