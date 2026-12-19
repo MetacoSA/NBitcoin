@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text;
 using NBitcoin.DataEncoders;
 using Newtonsoft.Json.Linq;
 using Xunit;
@@ -57,10 +58,11 @@ namespace NBitcoin.Tests
 		private static JArray LoadVectors()
 		{
 			var path = Path.Combine(AppContext.BaseDirectory, "data", "p521", "pq_script_assets.json");
-			byte[] raw = File.ReadAllBytes(path);
-			Assert.Equal("41d82ace48d777a4d71ffede32e6e59a4161905dc95ef4f4b402dc6bb9fb98fc",
-				Encoders.Hex.EncodeData(SHA256.HashData(raw)));
-			var vectors = JArray.Parse(System.Text.Encoding.UTF8.GetString(raw));
+			string text = File.ReadAllText(path).Replace("\r\n", "\n");
+			byte[] canonical = Encoding.UTF8.GetBytes(text);
+			Assert.Equal("fd1839e57b7d592f1549859078e48fa38786fc421a043a4a903f845e994c96cf",
+				Encoders.Hex.EncodeData(SHA256.HashData(canonical)));
+			var vectors = JArray.Parse(text);
 			Assert.Equal(49, vectors.Count);
 			Assert.Equal(23, vectors.Count(x => x["success"] is not null));
 			Assert.Equal(26, vectors.Count(x => x["failure"] is not null));

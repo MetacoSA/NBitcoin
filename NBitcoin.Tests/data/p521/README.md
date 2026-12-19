@@ -11,7 +11,8 @@
 (`src/test/data/pq_script_assets.json`). It includes the 44 `p521/` cases and
 the five `p2mr/` P-521 cases, with 23 successes and 26 expected failures.
 SHA-256:
-`41d82ace48d777a4d71ffede32e6e59a4161905dc95ef4f4b402dc6bb9fb98fc`.
+`fd1839e57b7d592f1549859078e48fa38786fc421a043a4a903f845e994c96cf`
+(canonical LF bytes).
 
 `hd-vectors.txt` contains the 18 `libp521/v4` packed66 HD vectors from
 `Roasbeef/libp521` at
