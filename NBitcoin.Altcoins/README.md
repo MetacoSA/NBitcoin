@@ -34,6 +34,10 @@ Currently supported altcoins are:
 * Neblio
 * Optical Bitcoin
 
+## Cryptographic Triangles (TRI) offline helpers
+
+`Triangles.GetReceivingAddress`, `EncodeAddress` and `DecodeAddress` support mainnet legacy P2PKH and P2SH addresses (SLIP-0044 coin type 2223). `AmountToAtomicUnits` and `AtomicUnitsToAmount` use exactly six decimals and enforce the classic chain money range. Do not use Bitcoin's `Money.Coins` for TRI. This is not a registered network, consensus implementation, transaction signing or RPC integration. Reference: [classic chain](https://github.com/SamiAhmed7777/triangles_v5) and [SDK fixtures](https://github.com/SamiAhmed7777/triangles-sdk).
+
 ## How to use?
 
 This package expose altcoin's `Network` class.
