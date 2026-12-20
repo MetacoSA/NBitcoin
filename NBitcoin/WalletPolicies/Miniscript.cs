@@ -340,31 +340,24 @@ namespace NBitcoin.WalletPolicies
 			error = null;
 			ctx.SkipSpaces();
 			var key = Regex.Match(ctx.Remaining, @"^[a-fA-F0-9]+");
-			if (key is { Success: true, Length: (33 * 2 or (65 * 2) or 32 * 2) })
+			if (key.Length is 32 * 2 or 33 * 2 or 65 * 2)
 			{
-				ctx.Advance(key.Length);
-				try
-				{
-					node = (key.Length, ctx.ExpectedKeyType) switch
-					{
-						(33 * 2 or 65 * 2, null or KeyType.Classic) => new Value.PubKeyValue(new PubKey(Encoders.Hex.DecodeData(key.Value))),
-						(32 * 2, null or KeyType.Taproot) => new Value.TaprootPubKeyValue(new TaprootPubKey(Encoders.Hex.DecodeData(key.Value))),
-						_ => null
-					};
-					if (node != null)
-						return true;
-				}
-				catch
+				var bytes = Encoders.Hex.DecodeData(key.Value);
+				if (bytes.Length == 32 && ctx.ExpectedKeyType is not KeyType.Classic && TaprootPubKey.TryCreate(bytes, out var taprootKey))
+					node = new TaprootPubKeyValue(taprootKey);
+				else if (ctx.ExpectedKeyType is not KeyType.Taproot && PubKey.TryCreatePubKey(bytes, out var pubKey) &&
+					(!ctx.RequireCompressedKeys || pubKey.IsCompressed))
+					node = new PubKeyValue(pubKey);
+				else
 				{
 					error = new MiniscriptError.KeyExpected(ctx.Offset, ctx.ExpectedKeyType);
 					return false;
 				}
+				ctx.Advance(key.Length);
+				return true;
 			}
 
-			if (node is null)
-			{
-				TryParseNamedParameter(ctx, new ParameterRequirement.Key(ctx.ExpectedKeyType), out node);
-			}
+			TryParseNamedParameter(ctx, new ParameterRequirement.Key(ctx.ExpectedKeyType) { RequireCompressed = ctx.RequireCompressedKeys }, out node);
 
 			if (node is null && MusigNode.IsMusig(ctx))
 				if (!MusigNode.TryParse(ctx, out node, out error))
@@ -410,7 +403,9 @@ namespace NBitcoin.WalletPolicies
 					}
 					if (result is BitcoinSecret secret)
 					{
-						node = new Value.PrivateKeyValue(secret);
+						if (!secret.IsCompressed && (ctx.RequireCompressedKeys || keyType == KeyType.Taproot))
+							return false;
+						node = new PrivateKeyValue(secret, keyType);
 					}
 					if (node is not null)
 					{
@@ -447,6 +442,7 @@ namespace NBitcoin.WalletPolicies
 					_ => KeyType.Classic
 				};
 				ctx.ExpectedKeyType = keyType;
+				ctx.RequireCompressedKeys = match.ValueSpan is "wpkh" or "wsh" or "tr";
 
 				var descriptor = match.ValueSpan switch
 				{
@@ -495,6 +491,7 @@ namespace NBitcoin.WalletPolicies
 						match = Regex.Match(ctx.Remaining, "^((wsh)|(wpkh))");
 						if (ctx.Network.Consensus.SupportSegwit && match.Success)
 						{
+							ctx.RequireCompressedKeys = true;
 							if (!ctx.TryPushFrame(out var frame2))
 							{
 								error = new MiniscriptError.TooDeep(ctx.Offset);

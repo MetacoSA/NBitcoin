@@ -447,7 +447,9 @@ namespace NBitcoin.WalletPolicies
 			 => new TaprootInternalPubKey(InternalKeyNode.GetScript().ToOps().First().PushData);
 		}
 		public static Value.PubKeyValue Create(PubKey pubkey) => new Value.PubKeyValue(pubkey);
-		public static Value.PrivateKeyValue Create(BitcoinSecret key) => new Value.PrivateKeyValue(key);
+		[Obsolete("Use Create(BitcoinSecret, KeyType) to specify the key type explicitly.")]
+		public static Value.PrivateKeyValue Create(BitcoinSecret key) => Create(key, KeyType.Classic);
+		public static Value.PrivateKeyValue Create(BitcoinSecret key, KeyType keyType) => new Value.PrivateKeyValue(key, keyType);
 		public static Value.TaprootPubKeyValue Create(TaprootPubKey pubkey) => new Value.TaprootPubKeyValue(pubkey);
 
 		/// <summary>
@@ -827,10 +829,15 @@ namespace NBitcoin.WalletPolicies
 			}
 			public record Key(KeyType? RequiredType) : ParameterRequirement
 			{
+				internal bool RequireCompressed { get; init; }
 				public override bool Check(MiniscriptNode node)
 				{
+					if (RequireCompressed && node is PubKeyValue { PubKey.IsCompressed: false })
+						return false;
 					return (node, RequiredType) switch
 					{
+						(PrivateKeyValue key, _) => (RequiredType is null || key.KeyType == RequiredType) &&
+							(key.KeyType != KeyType.Taproot || key.Key.IsCompressed),
 						(PubKeyValue, KeyType.Classic) => true,
 						(TaprootPubKeyValue, KeyType.Taproot) => true,
 						(TaprootPubKeyValue or PubKeyValue, null) => true,
@@ -937,8 +944,17 @@ namespace NBitcoin.WalletPolicies
 					builder.Append(PubKey.ToHex());
 				}
 			}
-			public record PrivateKeyValue(BitcoinSecret Key) : PubKeyValue(Key.PubKey)
+			public record PrivateKeyValue(BitcoinSecret Key, KeyType KeyType) : PubKeyValue(Key.PubKey)
 			{
+				[Obsolete("Use PrivateKeyValue(BitcoinSecret, KeyType) to specify the key type explicitly.")]
+				public PrivateKeyValue(BitcoinSecret Key) : this(Key, KeyType.Classic) { }
+				public void Deconstruct(out BitcoinSecret Key) => Key = this.Key;
+				public override Op CreatePushOp() => KeyType switch
+				{
+					KeyType.Classic => base.CreatePushOp(),
+					KeyType.Taproot when Key.IsCompressed => Op.GetPushOp(PubKey.TaprootPubKey.ToBytes()),
+					_ => throw new InvalidOperationException("Taproot requires a compressed private key.")
+				};
 				protected override void ToString(StringBuilder builder)
 				{
 					builder.Append(Key.ToString());
