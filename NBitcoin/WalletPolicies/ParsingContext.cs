@@ -83,6 +83,7 @@ namespace NBitcoin.WalletPolicies
 			return true;
 		}
 		public KeyType? ExpectedKeyType { get; internal set; }
+		public bool RequireCompressedKeys { get; internal set; }
 
 		public bool TrySetExpectedKeyType(KeyType keyType)
 		{

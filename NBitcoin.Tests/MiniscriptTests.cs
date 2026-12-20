@@ -254,6 +254,23 @@ namespace NBitcoin.Tests
 			Miniscript.Parse("tr(musig(xpub661MyMwAqRbcFqyJE6zy5jMF7bjUtvNHgHJPbENEZtEQKRrukKWJP5xLMKntBaNya7CLMLL6u1KEk8GnrEv8pur5DFSgEMf1hRGjsJrcQKS), { pkh([aaaaaaaa]xpub661MyMwAqRbcFiadHioAunPTeic3C17HKPABCBvURz3W2ivn63jzEYYXWpDePLGncjLuRvQKx7jrKweSkoEvgQTvAo5zw4z8HPGC8Y4E4Wr/**), pkh([aaaaaaaa]xpub661MyMwAqRbcFqyJE6zy5jMF7bjUtvNHgHJPbENEZtEQKRrukKWJP5xLMKntBaNya7CLMLL6u1KEk8GnrEv8pur5DFSgEMf1hRGjsJrcQKS/**) })", settings);
 		}
 		[Fact]
+		public void TaprootWifUsesXOnlyKeys()
+		{
+			var settings = new MiniscriptParsingSettings(Network.Main) { Dialect = MiniscriptDialect.BIP388 };
+			const string wif = "L4rK1yDtCWekvXuE6oXD9jCYfFNV2cWRpVuPLBcCU2z8TrisoyY1";
+			const string xOnly = "a34b99f22c790c4e36b2b3c2c35a36db06226e41c692fc82b8b56ac1c540c5bd";
+
+			// BIP 386, vector 2.
+			var parsed = Miniscript.Parse($"tr({wif})", settings);
+			Assert.Equal($"tr({wif})", parsed.ToString());
+			var derived = parsed.Derive(AddressIntent.Deposit, 0).Miniscript;
+			Assert.Equal("512077aab6e066f8a7419c5ab714c12c67d25007ed55a43cadcacb4d7a970a093f11", derived.ToScripts().ScriptPubKey.ToHex());
+
+			var leaf = Miniscript.Parse($"tr({xOnly},pk({wif}))", settings);
+			Assert.Equal(Miniscript.Parse($"tr({xOnly},pk({xOnly}))", settings).ToScripts(), leaf.ToScripts());
+		}
+
+		[Fact]
 		public void CanGenerateTrScript()
 		{
 			var settings = new MiniscriptParsingSettings(Network.RegTest) { Dialect = MiniscriptDialect.BIP388 };
@@ -474,6 +491,40 @@ namespace NBitcoin.Tests
 			// This check coherency
 			var scriptCoin = new ScriptCoin(OutPoint.Zero, new TxOut(Money.Zero, expectedScriptPubKey), expectedRedeem);
 			Assert.Equal(scriptCoin.GetScriptCode(), expectedScriptCode);
+		}
+
+		[Theory]
+		[InlineData("wpkh({key})")]
+		[InlineData("sh(wpkh({key}))")]
+		[InlineData("wsh(pk({key}))")]
+		[InlineData("sh(wsh(multi(1,{key})))")]
+		[InlineData("tr({key})")]
+		[InlineData("tr(a34b99f22c790c4e36b2b3c2c35a36db06226e41c692fc82b8b56ac1c540c5bd,pk({key}))")]
+		public void WitnessDescriptorsRejectUncompressedKeys(string template)
+		{
+			var settings = new MiniscriptParsingSettings(Network.Main) { Dialect = MiniscriptDialect.BIP388 };
+			var secret = new BitcoinSecret("5KYZdUEo39z3FPrtuX2QbbwGnNP5zTd7yyr2SC1j299sBCnWjss", Network.Main);
+			Assert.False(Miniscript.TryParse(template.Replace("{key}", secret.ToString()), settings, out _));
+			Assert.False(Miniscript.TryParse(template.Replace("{key}", secret.PubKey.ToHex()), settings, out _));
+		}
+
+		[Fact]
+		public void LegacyDescriptorsPreserveUncompressedKeys()
+		{
+			var settings = new MiniscriptParsingSettings(Network.Main) { Dialect = MiniscriptDialect.BIP388 };
+			var secret = new BitcoinSecret("5KYZdUEo39z3FPrtuX2QbbwGnNP5zTd7yyr2SC1j299sBCnWjss", Network.Main);
+			Assert.Equal(secret.PubKey.Hash.ScriptPubKey, Miniscript.Parse($"pkh({secret})", settings).ToScripts().ScriptPubKey);
+			Assert.Equal(secret.PubKey.ScriptPubKey, Miniscript.Parse($"sh(pk({secret.PubKey}))", settings).ToScripts().RedeemScript);
+		}
+
+		[Fact]
+		public void WitnessKeyParametersRequireCompression()
+		{
+			var settings = new MiniscriptParsingSettings(Network.Main) { Dialect = MiniscriptDialect.BIP388 };
+			var template = Miniscript.Parse("wpkh(@0)", settings);
+			var key = new PubKey(GeneratePubKeys(1)[0]);
+			Assert.Throws<MiniscriptReplacementException>(() => template.ReplaceParameters(new() { ["@0"] = Create(key.Decompress()) }));
+			Assert.Equal(key.WitHash.ScriptPubKey, template.ReplaceParameters(new() { ["@0"] = Create(key) }).ToScripts().ScriptPubKey);
 		}
 
 		[Theory]
@@ -714,6 +765,26 @@ namespace NBitcoin.Tests
 			});
 			Assert.Equal($"and_v(or_c(pk({a}),or_c(pk({b}),v:older(10))),pk({a}))", parsed.ToString());
 			Assert.Empty(parsed.Parameters);
+		}
+
+		[Fact]
+		public void PrivateKeyParametersRespectKeyTypeAndCompression()
+		{
+			var settings = new MiniscriptParsingSettings(Network.Main) { Dialect = MiniscriptDialect.BIP388 };
+			var secret = new BitcoinSecret("L4rK1yDtCWekvXuE6oXD9jCYfFNV2cWRpVuPLBcCU2z8TrisoyY1", Network.Main);
+			var classic = Create(secret, KeyType.Classic);
+			var taproot = Create(secret, KeyType.Taproot);
+			var wpkh = Miniscript.Parse("wpkh(@0)", settings);
+			var tr = Miniscript.Parse("tr(@0)", settings);
+
+			Assert.Equal(secret.PubKey.WitHash.ScriptPubKey, wpkh.ReplaceParameters(new() { ["@0"] = classic }).ToScripts().ScriptPubKey);
+			Assert.Equal(secret.PubKey.GetScriptPubKey(ScriptPubKeyType.TaprootBIP86), tr.ReplaceParameters(new() { ["@0"] = taproot }).ToScripts().ScriptPubKey);
+			Assert.Throws<MiniscriptReplacementException>(() => wpkh.ReplaceParameters(new() { ["@0"] = taproot }));
+			Assert.Throws<MiniscriptReplacementException>(() => tr.ReplaceParameters(new() { ["@0"] = classic }));
+
+			var uncompressed = Create(secret.Copy(false), KeyType.Taproot);
+			Assert.Throws<MiniscriptReplacementException>(() => tr.ReplaceParameters(new() { ["@0"] = uncompressed }));
+			Assert.Throws<InvalidOperationException>(() => uncompressed.GetScript());
 		}
 
 		[Fact]
