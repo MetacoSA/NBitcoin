@@ -33,6 +33,7 @@ Currently supported altcoins are:
 * Althash
 * Neblio
 * Optical Bitcoin
+* BitVault
 
 ## How to use?
 
