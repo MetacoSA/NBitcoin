@@ -208,6 +208,8 @@ namespace NBitcoin
 					return (T)(object)address.ToColoredAddress();
 				}
 			}
+			else if (obj is BitcoinP2MRAddress p2mr)
+				return (T)(object)new BitcoinP2MRAddress(p2mr.MerkleRoot, network);
 			else if (obj is IBech32Data)
 			{
 				var b32 = (IBech32Data)obj;

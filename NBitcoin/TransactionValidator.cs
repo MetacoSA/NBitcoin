@@ -29,7 +29,9 @@ namespace NBitcoin
 			result = ValidateInput(index);
 			return result.Error is null;
 		}
-		public InputValidationResult ValidateInput(int index)
+		public InputValidationResult ValidateInput(int index) => ValidateInput(index, null);
+
+		internal InputValidationResult ValidateInput(int index, TaprootSigHash? requiredTaprootSigHash)
 		{
 			if (index < 0 || index >= SpentOutputs.Length)
 				throw new ArgumentOutOfRangeException(nameof(index));
@@ -44,7 +46,11 @@ namespace NBitcoin
 			var scriptSig = Transaction.Inputs[index].ScriptSig;
 			var txout = this.SpentOutputs[index];
 
-			var ok = ctx.VerifyScript(scriptSig, txout.ScriptPubKey, new TransactionChecker(Transaction, index, txout, PrecomputedTransactionData));
+			var checker = new TransactionChecker(Transaction, index, txout, PrecomputedTransactionData)
+			{
+				RequiredTaprootSigHash = requiredTaprootSigHash
+			};
+			var ok = ctx.VerifyScript(scriptSig, txout.ScriptPubKey, checker);
 			if (!ok)
 				return new InputValidationResult(index, ctx.Error, ctx.ExecutionData);
 			return new InputValidationResult(index, ctx.ExecutionData);
