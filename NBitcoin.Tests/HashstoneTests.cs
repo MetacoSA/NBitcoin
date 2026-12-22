@@ -1,9 +1,13 @@
 #if HAS_SPAN
 #nullable enable
 using System;
+using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using NBitcoin.Crypto;
 using NBitcoin.DataEncoders;
+using Newtonsoft.Json.Linq;
 using Xunit;
 
 namespace NBitcoin.Tests
@@ -13,6 +17,40 @@ namespace NBitcoin.Tests
 	{
 		private static readonly Network Chain = Bitcoin.Instance.Shrincsnet;
 		private const ScriptVerify Flags = ScriptVerify.Hashstone;
+
+		[Theory]
+		[InlineData(0, new[] { 132 }, new[] { ScriptError.P521Sig })]
+		[InlineData(1, new[] { 5777, 132, 64 }, new[] { ScriptError.ShrincsSig, ScriptError.P521Sig, ScriptError.SchnorrSig })]
+		public void ValidatesSpendsMinedOnShrincsnet(int index, int[] signatureSizes, ScriptError[] errors)
+		{
+			const ScriptVerify live = ScriptVerify.ShrincsnetHashcover | ScriptVerify.P521;
+			string text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", "p521", "shrincsnet-spends.json")).Replace("\r\n", "\n");
+			Assert.Equal("a48c7ef32a561bf428974c6b4729931533c367f9196e39b3eae82d5e827e1890",
+				Encoders.Hex.EncodeData(SHA256.HashData(Encoding.UTF8.GetBytes(text))));
+			var spend = JArray.Parse(text)[index];
+			var tx = Transaction.Parse((string)spend["tx"]!, Chain);
+			Assert.Equal((string)spend["txid"]!, tx.GetHash().ToString());
+			var prevout = new TxOut();
+			prevout.FromBytes(Encoders.Hex.DecodeData((string)spend["prevout"]!));
+
+			var witness = tx.Inputs[0].WitScript;
+			Assert.Equal(signatureSizes, witness.Pushes.SkipLast(2).Select(signature => signature.Length));
+			Assert.Null(Validate(tx, live));
+			Assert.True(Policy.HashcoverWitnessPolicy.IsStandard(prevout.ScriptPubKey, witness, live));
+			for (int i = 0; i < errors.Length; i++)
+			{
+				var altered = tx.Clone();
+				altered.Inputs[0].WitScript.GetUnsafePush(i)[^1] ^= 1;
+				Assert.Equal(errors[i], Validate(altered, live));
+			}
+
+			ScriptError? Validate(Transaction candidate, ScriptVerify flags)
+			{
+				var validator = candidate.CreateValidator(new[] { prevout });
+				validator.ScriptVerify = flags;
+				return validator.ValidateInput(0).Error;
+			}
+		}
 
 		[Fact]
 		public void P521TransactionSignaturesUseKeyVersionFourAndAllSighashes()

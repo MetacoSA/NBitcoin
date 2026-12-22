@@ -47,12 +47,12 @@ The network profile configures signet parameters and address encoding. Pick scri
 | --- | --- |
 | `ScriptVerify.Hashcover` | Standard verification with the reference Hashcover P2MR and CHECKSHRINCS rules. |
 | `ScriptVerify.Hashstone` | Hashcover plus the P-521 packed66 keys in tapscript `OP_CHECKSIG*`. |
-| `ScriptVerify.ShrincsnetHashcover` | Standard verification with SHRINCSnet's rules for large tapscript stack elements. |
+| `ScriptVerify.ShrincsnetHashcover` | Standard verification with SHRINCSnet's rules for large tapscript stack elements. Add `P521` for the P-521 keys it enforces from [block 6990](hashstone.md#shrincsnet). |
 | `Consensus` with `P2MR` and `CheckShrincs` | Script checks with the Hashcover reference rules and without the standard policy flags. Add `RestrictLargeTapscriptElements` for the SHRINCSnet variant. |
 
 Bitcoin's standard verification defaults continue to use its existing rules. These Hashcover profiles cover the proposed opcodes and `0xc0` leaves. Use a compatible node to validate chain history, activation, UTXOs, and broadcast admission.
 
-Script verification and relay policy are separate. `HashcoverWitnessPolicy.IsStandard` checks witness relay limits. It accepts items up to 80 bytes under the reference Hashcover policy, up to 133 bytes for a P-521 key when `P521` is active, and up to 5,778 bytes on SHRINCSnet when the leaf script contains a CHECKSHRINCS opcode. `Hashstone` accepts 5,778 bytes for CHECKSHRINCS scripts as well. Relay treats annexes as nonstandard. Other transaction and mempool rules still apply. [Reference node policy](https://github.com/bitcoin-hashcover/bitcoin/blob/f546324fd461e0794273c7cbe0f2c5e1cf1195ce/src/policy/policy.cpp) · [SHRINCSnet node policy](https://github.com/shrincsnet/bitcoin-dev/blob/52785a92f5cbfa7af4be66354b151d7717b0b38f/src/policy/policy.cpp)
+Script verification and relay policy are separate. `HashcoverWitnessPolicy.IsStandard` checks witness relay limits. It accepts items up to 80 bytes under the reference Hashcover policy, up to 133 bytes for a P-521 key when `P521` is active, and up to 5,778 bytes on SHRINCSnet when the leaf script contains a CHECKSHRINCS opcode. `Hashstone` accepts 5,778 bytes for CHECKSHRINCS scripts as well. Relay treats annexes as nonstandard. Other transaction and mempool rules still apply. [Reference node policy](https://github.com/bitcoin-hashcover/bitcoin/blob/f546324fd461e0794273c7cbe0f2c5e1cf1195ce/src/policy/policy.cpp) · [SHRINCSnet node policy](https://github.com/shrincsnet/bitcoin-dev/blob/a4e4dbfd6bbec632e352b2138fce2a2b0635bffc/src/policy/policy.cpp)
 
 ## Export a watch-only policy
 

@@ -22,7 +22,20 @@ child derivation, public derivation, chain codes, key identifiers, and the
 146-byte extended-key encoding. SHA-256:
 `77bb13926e6fa9b60f2087e01bcd54970d635b34ebcbd29412dff3fef37ddf10`.
 
+`shrincsnet-spends.json` contains two transactions mined on SHRINCSnet, which
+enforces these rules from block 6990. Each entry has the raw transaction and
+the serialized output it spends. Both spend the same two-leaf P2MR script:
+[`1ed86b52...`](https://mempool.shrincsnet.com/tx/1ed86b52fdcca7755b67f5172730cd17529c4e856393b7a6593bda6ab9a57929)
+in block 6998 through `<p521> OP_CHECKSIG`, and
+[`dd64b4a8...`](https://mempool.shrincsnet.com/tx/dd64b4a8b091b58b6ddba4442dc64e1854e932b57c7ed6ce528245dd5e11db4b)
+in block 6999 through
+`<schnorr> OP_CHECKSIGVERIFY <p521> OP_CHECKSIGVERIFY <shrincs> OP_CHECKSHRINCS`.
+SHA-256:
+`a48c7ef32a561bf428974c6b4729931533c367f9196e39b3eae82d5e827e1890`
+(canonical LF bytes).
+
 The tests check SHAKE256, every official sign/verify vector, the 49 script
-results including inactive-deployment behavior, P-521 transaction sighashes,
-`libp521/v4` extended-key vectors and round trips, PSBT partials, descriptors,
-builder fee sizing, relay limits, and the offline wallet example.
+results including inactive-deployment behavior, the mined spends, P-521
+transaction sighashes, `libp521/v4` extended-key vectors and round trips, PSBT
+partials, descriptors, builder fee sizing, relay limits, and the offline wallet
+examples.

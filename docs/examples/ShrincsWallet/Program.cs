@@ -15,9 +15,14 @@ if (args is ["--hashstone"])
 	HashstoneDemo.Run();
 	return;
 }
+if (args is ["--any-or-all"])
+{
+	AnyOrAllDemo.Run();
+	return;
+}
 if (args.Length != 0)
 {
-	Console.Error.WriteLine("Usage: ShrincsWallet [--shrincsnet|--hashstone]");
+	Console.Error.WriteLine("Usage: ShrincsWallet [--shrincsnet|--hashstone|--any-or-all]");
 	Environment.ExitCode = 2;
 	return;
 }

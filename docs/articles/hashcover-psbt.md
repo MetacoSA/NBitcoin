@@ -1,6 +1,6 @@
 # Hashcover transactions and PSBTs
 
-The Hashcover drafts define the on-chain P2MR script path and the three CHECKSHRINCS opcodes. Hashstone adds 66-byte P-521 keys to the tapscript signature opcodes. NBitcoin provides transaction building and PSBT transport for those drafts on .NET 10 and .NET Standard 2.1. Select the draft rules explicitly. For SHRINCSnet, use `Bitcoin.Instance.Shrincsnet` and `ScriptVerify.ShrincsnetHashcover`. For the Hashstone draft, use `ScriptVerify.Hashstone`.
+The Hashcover drafts define the on-chain P2MR script path and the three CHECKSHRINCS opcodes. Hashstone adds 66-byte P-521 keys to the tapscript signature opcodes. NBitcoin provides transaction building and PSBT transport for those drafts on .NET 10 and .NET Standard 2.1. Select the draft rules explicitly. For SHRINCSnet, use `Bitcoin.Instance.Shrincsnet` and `ScriptVerify.ShrincsnetHashcover`, and add `ScriptVerify.P521` for scripts with P-521 keys. For the Hashstone draft, use `ScriptVerify.Hashstone`.
 
 ## Plan and sign a payment
 
@@ -17,7 +17,7 @@ var builder = network.CreateTransactionBuilder()
 Transaction signed = builder.BuildTransaction(sign: true);
 ```
 
-The convenience overloads satisfy scripts that take a single Schnorr or SHRINCS signature. Supply other inputs with the regular builder APIs. For a more general script, supply a callback that signs into the PSBT and a callback that returns the ordered witness arguments using the required partial signatures or other data. Register the largest expected size of every stack item. The builder includes the leaf, proof, annex and CompactSize overhead and rejects final witnesses larger than the estimate. The SHRINCS key overload budgets up to the stateless signature length even when a state provider is supplied.
+The convenience overloads satisfy scripts that take a single Schnorr, P-521 or SHRINCS signature. Supply other inputs with the regular builder APIs. For a more general script, supply a callback that signs into the PSBT and a callback that returns the ordered witness arguments using the required partial signatures or other data. Register the largest expected size of every stack item. The builder includes the leaf, proof, annex and CompactSize overhead and rejects final witnesses larger than the estimate. The SHRINCS key overload budgets up to the stateless signature length even when a state provider is supplied.
 
 `SignHashcover` supports all defined Taproot sighash modes and takes the opcode position of an executed `OP_CODESEPARATOR` when needed. The default SHRINCS signature is stateless. Supply an `IShrincsState` only when the signer can durably reserve a leaf and prevent rollback or reuse. [State and restore requirements](shrincs.md)
 
@@ -27,7 +27,7 @@ Use PSBT v0 or v2. Create the PSBT from the unsigned transaction, then add all s
 
 Add advertised paths with `PSBTInput.AddHashcoverPath`. Signers can call `SignHashcover` on separate copies and exchange the partial PSBTs. `CombineHashcover` makes a new PSBT after checking the matching transaction, prevouts, declared sighashes, known Hashcover fields and signatures. Get each partial signature by path, key and code-separator position with `GetHashcoverSignature`. The caller orders those signatures and any other arguments to satisfy the script. `FinalizeHashcover` builds and verifies the witness, clears the Hashcover fields for that input and writes its standard final-witness field. `ExtractHashcoverTransaction` checks all final witnesses using the selected rules.
 
-The finalizer can validate scripts with an annex. Relay policy treats annexes as nonstandard. The reference node limits tapscript argument items to 80 bytes for relay. SHRINCSnet increases that limit to 5,778 bytes for scripts containing a CHECKSHRINCS opcode. Connect to a node with the intended rules and confirm its admission policy. [Reference relay policy](https://github.com/bitcoin-hashcover/bitcoin/blob/f546324fd461e0794273c7cbe0f2c5e1cf1195ce/src/policy/policy.cpp) · [SHRINCSnet relay policy](https://github.com/shrincsnet/bitcoin-dev/blob/52785a92f5cbfa7af4be66354b151d7717b0b38f/src/policy/policy.cpp)
+The finalizer can validate scripts with an annex. Relay policy treats annexes as nonstandard. The reference node limits tapscript argument items to 80 bytes for relay. SHRINCSnet increases that limit to 133 bytes for scripts that push a 66-byte P-521 key directly before an `OP_CHECKSIG*` opcode, and to 5,778 bytes for scripts containing a CHECKSHRINCS opcode. Connect to a node with the intended rules and confirm its admission policy. [Reference relay policy](https://github.com/bitcoin-hashcover/bitcoin/blob/f546324fd461e0794273c7cbe0f2c5e1cf1195ce/src/policy/policy.cpp) · [SHRINCSnet relay policy](https://github.com/shrincsnet/bitcoin-dev/blob/a4e4dbfd6bbec632e352b2138fce2a2b0635bffc/src/policy/policy.cpp)
 
 ## Experimental transport format
 

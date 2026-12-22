@@ -55,11 +55,47 @@ var coin = new Coin(new OutPoint(uint256.One, 0), new TxOut(Money.Satoshis(100_0
 var tx = Network.RegTest.CreateTransactionBuilder()
     .AddHashcoverSpend(coin, HashcoverSpendPath.FromP2MR(p521Leaf, tree.GetControlBlock(p521Leaf)), p521, scriptVerify: flags)
     .Send(recipient, Money.Satoshis(60_000))
-    .SetChange(tree.GetAddress(Network.RegTest))
+    .SetChange(changeAddress)
     .SendEstimatedFees(new FeeRate(2m))
     .BuildTransaction(sign: true);
 ```
 
 Run the offline Hashstone wallet example with `dotnet run -c Release --project docs/examples/ShrincsWallet -- --hashstone`. It keeps synthetic outpoints, signs both the ordinary Schnorr leaf and the hybrid P-521 + SHRINCS leaf, and verifies both locally with `ScriptVerify.Hashstone`.
 
-Hashstone is not the same scheme as the P-521 leaf version `0xc4` described by the currently deployed SHRINCSnet signet. The deployed signet uses 66-byte x-only keys and tagged SHA-512 inside `0xc4`; Hashstone uses packed66 keys and SHAKE256 inside `0xc0` `OP_CHECKSIG*`. Confirm node support before broadcasting a P-521 tapscript spend.
+### Any one key, or all three
+
+A four-leaf tree can accept each scheme alone and also offer a path that needs all three:
+
+```text
+Leaf A (0xc0): 20 <32-byte Schnorr key> ac
+Leaf B (0xc0): 42 <66-byte P-521 key> ac
+Leaf C (0xc0): 30 <48-byte SHRINCS key> d2
+Leaf D (0xc0): 20 <32-byte Schnorr key> ad 42 <66-byte P-521 key> ad 30 <48-byte SHRINCS key> d2
+```
+
+The tree `{{A,B},{C,D}}` gives every leaf a two-hash proof, so each control block is 65 bytes. The default witness stack of leaf D is `[SHRINCS signature, P-521 signature, Schnorr signature, script, control block]`.
+
+[`AnyOrAllWallet`](../examples/ShrincsWallet/AnyOrAllWallet.cs) builds this policy. Leaves A, B and C use the single-key overloads of `AddHashcoverSpend`. Leaf D registers the size of each signature, signs with its three keys, and returns the signatures in witness order once all of them are present:
+
+```csharp
+builder.AddHashcoverSpend(coin, path,
+    [ShrincsPublicKey.StatelessSignatureSize, P521PublicKey.SignatureSize, 64], GetCombinedStack, input =>
+    {
+        input.SignHashcover(path, schnorr);
+        input.SignHashcover(path, p521);
+        input.SignHashcover(path, shrincs);
+    }, ScriptVerify.Hashstone);
+```
+
+- Give leaf D its own three keys. Leaves that are not spent stay hidden behind their hashes, so a spend through D then reveals no key that can spend alone.
+- Use new keys for every receive and change address. A spend publishes the keys of its leaf, so any other coin at the same address would then depend on keys that are already public.
+- The tree does not rank its leaves. Satisfying any one of them is enough to spend, so asking for all three signatures is the wallet's choice and not a consensus rule. A spend through A, B or C relies on that one scheme from broadcast until it confirms.
+- Leaf B needs a chain that enforces `P521`. Elsewhere a 66-byte key is an unknown key type, and BIP 342 accepts any non-empty signature for it once the script is known.
+
+Run it offline with `dotnet run -c Release --project docs/examples/ShrincsWallet -- --any-or-all`. With one input, a P2WPKH payment and P2MR change, spends through A, B, C and D take 168, 193, 1,600 and 1,675 vB.
+
+## SHRINCSnet
+
+SHRINCSnet enforces the 66-byte key rules in `0xc0` leaves from [block 6990](https://github.com/shrincsnet/bitcoin-dev/blob/a4e4dbfd6bbec632e352b2138fce2a2b0635bffc/doc/p2mr-pqc.md#p-521-keys-in-tapscript). Validate its spends with `ScriptVerify.ShrincsnetHashcover | ScriptVerify.P521`. The test suite covers [two spends mined there](../../NBitcoin.Tests/data/p521/README.md), one through a script like leaf B and one through a script like leaf D.
+
+SHRINCSnet's own leaf version `0xc4` is a different scheme, with 66-byte x-only keys and tagged SHA-512. NBitcoin does not implement it.
