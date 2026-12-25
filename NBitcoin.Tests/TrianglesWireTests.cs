@@ -97,6 +97,49 @@ namespace NBitcoin.Tests
 
         [Fact]
         [Trait("UnitTest", "UnitTest")]
+        public void PublicProofOfStakeBlockRoundTrip()
+        {
+            // Public Classic block 2233190, from the Blockbook integration fixture:
+            // https://github.com/SamiAhmed7777/blockbook/blob/f29b6406b2e1d675c3910ad19619b1ca71d6fbd5/bchain/coins/triangles/real_chain_test.go
+            // Wire-format regression only; not an assertion of stake or chain validity.
+            const string rawBlock =
+                "010000002edec39f466c1942eb2efd99d7814f5e7991894ccda1179a036f8946a7d81f9cb998e5061b24b1799120221a" +
+                "84081d864c4c0164a9a48ea6d81f1199b0d525f4e81d216b36b6021f000000000201000000e81d216b01000000000000" +
+                "0000000000000000000000000000000000000000000000000000ffffffff0403661322ffffffff010000000000000000" +
+                "000000000001000000e81d216b02ddee3afa34cc5872c00d385e734b598d01aa950b3b1fd9449e670c6f5ae861160100" +
+                "000048473044022004b8c21b75a4b627be285ad72cd55c7ad16fd58566091d5677299f724e14f0b502202f0c84a38f99" +
+                "8854e67b60175deb094d89814b8b006ffe1eed8313dd1c7549c601ffffffff05e93fc7e1827527585bd2552b676bc73a" +
+                "ee22f12bc9ab29a879769556b5ccb70100000049483045022100e8a900e5efd6dedd7bc50a09323b46b78f2bedeabfa3" +
+                "5478178fd708f90a73d902201ab03e7321e29b38227a50a22d1a3cb2310500c33e9ab16b387bdaa34423d78701ffffff" +
+                "ff02000000000000000000b3345b0100000000232103a813ea4a61dbc784092834810ad8f2661c0d972f0c884ce8eb73" +
+                "53a284139a73ac00000000463044022064d31fe82344ba86fa5dd4f765ae209d5cd8d97a6e2338571cb0ec70bb796371" +
+                "022017f86328f269339617608764bb78a63251c9e7f8213a7320b91c6fd30aeb89f0";
+            var block = Assert.IsType<TrianglesBlock>(Block.Parse(rawBlock, TrianglesConsensusFactory.Instance));
+            Assert.Equal(2, block.Transactions.Count);
+            Assert.Equal(1797332456L, block.Header.BlockTime.ToUnixTimeSeconds());
+            Assert.Equal("9c1fd8a746896f039a17a1cd4c8991795e4f81d799fd2eeb42196c469fc3de2e", block.Header.HashPrevBlock.ToString());
+            Assert.Equal("f425d5b099111fd8a68ea4a964014c4c861d08841a22209179b1241b06e598b9", block.Header.HashMerkleRoot.ToString());
+            Assert.True(block.CheckMerkleRoot());
+
+            var coinbase = Assert.IsType<TrianglesTransaction>(block.Transactions[0]);
+            var coinstake = Assert.IsType<TrianglesTransaction>(block.Transactions[1]);
+            Assert.True(coinbase.IsCoinBase);
+            Assert.False(coinbase.IsCoinStake);
+            Assert.Equal(1797332456u, coinbase.Time);
+            Assert.Equal(1797332456u, coinstake.Time);
+            Assert.Equal("35b81ff3415046aee3e426d1e10e4a5ee1acacb46bd3d7d516911ad4b9cf3b12", coinbase.GetHash().ToString());
+            Assert.Equal("6c4a2a509dc78134d3b66699690ce227cc11e6923f3cb8e3ef94646d67b77d00", coinstake.GetHash().ToString());
+            Assert.True(block.IsProofOfStake);
+            Assert.True(coinstake.IsCoinStake);
+            Assert.Equal(0m, TrianglesTransaction.ToTri(coinstake.Outputs[0].Value));
+            Assert.Equal(22.754483m, TrianglesTransaction.ToTri(coinstake.Outputs[1].Value));
+            Assert.Equal("3044022064d31fe82344ba86fa5dd4f765ae209d5cd8d97a6e2338571cb0ec70bb796371022017f86328f269339617608764bb78a63251c9e7f8213a7320b91c6fd30aeb89f0",
+                Encoders.Hex.EncodeData(block.BlockSignature));
+            Assert.Equal(rawBlock, Encoders.Hex.EncodeData(block.ToBytes()));
+        }
+
+        [Fact]
+        [Trait("UnitTest", "UnitTest")]
         public void BlockSignatureRoundTrip()
         {
             var block = (TrianglesBlock)Block.Parse(TrianglesNetwork.GenesisHex, TrianglesConsensusFactory.Instance);
