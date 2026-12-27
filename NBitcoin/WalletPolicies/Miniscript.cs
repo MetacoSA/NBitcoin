@@ -626,7 +626,7 @@ namespace NBitcoin.WalletPolicies
 				};
 				if (node is null && error is null)
 				{
-					if (ctx.IsEnd || (ctx.NextChar != '(' && fragmentName.Length <= 16))
+					if ((ctx.IsEnd || (ctx.NextChar != '(' && fragmentName.Length <= 16)) && ctx.ParsingSettings.AllowedParameters.HasFlag(ParameterTypeFlags.NamedParameter))
 					{
 						node = new Parameter(fragmentName.Value, new ParameterRequirement.Fragment());
 					}

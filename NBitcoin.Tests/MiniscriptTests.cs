@@ -87,6 +87,19 @@ namespace NBitcoin.Tests
 		}
 
 		[Theory]
+		[InlineData("1h")]
+		[InlineData("foo")]
+		[InlineData("pk(foo)")]
+		[InlineData("1:")]
+		public void RejectsBareIdentifierWithoutNamedParameters(string miniscript)
+		{
+			var settings = new MiniscriptParsingSettings(Network.RegTest, KeyType.Classic) { AllowedParameters = ParameterTypeFlags.None };
+			Assert.False(Miniscript.TryParse(miniscript, settings, out _));
+			settings = new MiniscriptParsingSettings(Network.RegTest, KeyType.Classic) { AllowedParameters = ParameterTypeFlags.NamedParameter };
+			Assert.Equal(miniscript != "1:", Miniscript.TryParse(miniscript, settings, out _));
+		}
+
+		[Theory]
 		[InlineData("older(0)")]
 		[InlineData("older(2147483648)")]
 		public void RejectsInvalidOlderSequence(string miniscript)
