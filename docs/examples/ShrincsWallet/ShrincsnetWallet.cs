@@ -6,7 +6,7 @@ using static NBitcoin.Examples.ShrincsWallet;
 
 namespace NBitcoin.Examples
 {
-	/// <summary>Two-leaf Hashcover P2MR policy for the SHRINCSnet test signet.</summary>
+	/// <summary>Two-leaf Hashstone P2MR policy for the SHRINCSnet test signet.</summary>
 	public sealed class ShrincsnetWallet
 	{
 		private readonly TaprootInternalPubKey schnorr;
@@ -20,9 +20,9 @@ namespace NBitcoin.Examples
 		{
 			schnorr = child.PubKey.TaprootInternalKey;
 			this.shrincs = shrincs;
-			schnorrLeaf = new TapScript(new Script([32, .. schnorr.ToBytes(), (byte)OpcodeType.OP_CHECKSIG]), TapLeafVersion.C0);
+			schnorrLeaf = new TapScript(new Script([32, .. schnorr.ToBytes(), (byte)OpcodeType.OP_CHECKSIG]), TapLeafVersion.C2);
 			shrincsLeaf = new TapScript(new Script([32, .. SHA256.HashData(child.ChainCode), (byte)OpcodeType.OP_DROP,
-				ShrincsPublicKey.Size, .. shrincs.ToBytes(), (byte)OpcodeType.OP_CHECKSHRINCS]), TapLeafVersion.C0);
+				ShrincsPublicKey.Size, .. shrincs.ToBytes(), (byte)OpcodeType.OP_CHECKSIG]), TapLeafVersion.C2);
 
 			var output = P2MRSpendInfo.Combine(P2MRSpendInfo.FromLeaf(schnorrLeaf), P2MRSpendInfo.FromLeaf(shrincsLeaf));
 			schnorrControl = output.GetControlBlock(schnorrLeaf);
@@ -50,7 +50,7 @@ namespace NBitcoin.Examples
 				throw new ArgumentException("Expected the SHRINCS key for this output.", nameof(signer));
 			var tx = CreateUnsigned(coin, payment, change, feeRate, ShrincsPublicKey.StatelessSignatureSize, shrincsLeaf, shrincsControl);
 			var prevouts = tx.PrecomputeTransactionData(new TxOut[] { coin.TxOut });
-			var signature = ShrincsTransactionSignature.Sign(signer, tx, prevouts, new TaprootExecutionData(0, shrincsLeaf.LeafHash));
+			var signature = ShrincsTransactionSignature.Sign(signer, tx, prevouts, new TaprootExecutionData(0, shrincsLeaf.LeafHash) { TapscriptC2 = true });
 			tx.Inputs[0].WitScript = shrincsControl.CreateWitness(shrincsLeaf, [signature.ToBytes()]);
 			return tx;
 		}
@@ -73,7 +73,7 @@ namespace NBitcoin.Examples
 			{
 				return false;
 			}
-			return VerifyInput(tx, coin, ScriptVerify.ShrincsnetHashcover);
+			return VerifyInput(tx, coin, ScriptVerify.ShrincsnetHashstone);
 		}
 
 		private Transaction CreateUnsigned(Coin coin, TxOut payment, Script change, FeeRate feeRate,

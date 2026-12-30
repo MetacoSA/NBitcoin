@@ -28,10 +28,10 @@ namespace NBitcoin.Examples
 			this.schnorr = schnorr;
 			this.p521 = p521 ?? throw new ArgumentNullException(nameof(p521));
 			this.shrincs = shrincs ?? throw new ArgumentNullException(nameof(shrincs));
-			schnorrLeaf = new TapScript(new Script([32, .. schnorr.ToBytes(), (byte)OpcodeType.OP_CHECKSIG]), TapLeafVersion.C0);
+			schnorrLeaf = new TapScript(new Script([32, .. schnorr.ToBytes(), (byte)OpcodeType.OP_CHECKSIG]), TapLeafVersion.C2);
 			pqLeaf = new TapScript(new Script([
 				P521PublicKey.Size, .. p521.ToBytes(), (byte)OpcodeType.OP_CHECKSIGVERIFY,
-				ShrincsPublicKey.Size, .. shrincs.ToBytes(), (byte)OpcodeType.OP_CHECKSHRINCS]), TapLeafVersion.C0);
+				ShrincsPublicKey.Size, .. shrincs.ToBytes(), (byte)OpcodeType.OP_CHECKSIG]), TapLeafVersion.C2);
 			tree = P2MRSpendInfo.Combine(P2MRSpendInfo.FromLeaf(schnorrLeaf), P2MRSpendInfo.FromLeaf(pqLeaf));
 			ScriptPubKey = tree.ScriptPubKey;
 			Address = tree.GetAddress(network).ToString();
@@ -70,7 +70,7 @@ namespace NBitcoin.Examples
 				P521PublicKey.SignatureSize + ShrincsPublicKey.StatelessSignatureSize, pqLeaf,
 				[ShrincsPublicKey.StatelessSignatureSize, P521PublicKey.SignatureSize]);
 			var prevouts = tx.PrecomputeTransactionData(new TxOut[] { coin.TxOut });
-			var execution = new TaprootExecutionData(0, pqLeaf.LeafHash);
+			var execution = new TaprootExecutionData(0, pqLeaf.LeafHash) { TapscriptC2 = true };
 			var p521Signature = P521TransactionSignature.Sign(p521Signer, tx, prevouts, execution);
 			var shrincsSignature = ShrincsTransactionSignature.Sign(shrincsSigner, tx, prevouts, execution);
 			tx.Inputs[0].WitScript = tree.GetControlBlock(pqLeaf).CreateWitness(pqLeaf,
@@ -89,7 +89,7 @@ namespace NBitcoin.Examples
 				return false;
 			var control = witness.GetUnsafePush(witness.PushCount - 1);
 			var leaf = witness.GetUnsafePush(witness.PushCount - 2);
-			if (control.Length != 33 || control[0] != 0xc1)
+			if (control.Length != 33 || control[0] != 0xc3)
 				return false;
 			if (leaf.AsSpan().SequenceEqual(schnorrLeaf.Script.ToBytes()))
 			{
@@ -109,7 +109,7 @@ namespace NBitcoin.Examples
 			{
 				return false;
 			}
-			return VerifyInput(transaction, coin, ScriptVerify.Hashstone);
+			return VerifyInput(transaction, coin, ScriptVerify.ShrincsnetHashstone);
 		}
 
 		private Transaction CreateUnsigned(Coin coin, TxOut payment, Script change, FeeRate feeRate,

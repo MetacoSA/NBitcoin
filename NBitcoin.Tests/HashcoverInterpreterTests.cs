@@ -17,24 +17,73 @@ namespace NBitcoin.Tests
 	public class HashcoverInterpreterTests
 	{
 		private const ScriptVerify Activation = ScriptVerify.P2MR | ScriptVerify.CheckShrincs;
-		private static readonly Lazy<JArray> Vectors = new(LoadVectors);
-		private static readonly ScriptVerify[] Deployments = [ScriptVerify.None, ScriptVerify.P2MR, ScriptVerify.CheckShrincs, Activation];
+		private static readonly Lazy<JArray> Vectors = new(() => LoadVectors("hashcover", "pq_script_assets.json.gz",
+			"0374e53734064933ae10211b383f603b7fb5424608deaf12423e7352bb221868", 53, 37));
+		private static readonly Lazy<JArray> Signet = new(() => LoadVectors("hashstone", "signet.json.gz",
+			"e95ab161ba9947f15cfe127ff19bd408a40b03d63850fe846b39f1a9961c64a3", 118, 82));
+		private static readonly Lazy<JArray> Draft = new(() => LoadVectors("hashstone", "draft.json.gz",
+			"d65614c00c2aa321d211c12dec489df85a81a50c908e3627d5cba26cababcb62", 118, 82));
 
 		public static IEnumerable<object[]> GetVectors() =>
 			Vectors.Value.Select((vector, index) => new object[] { index, (string)vector["comment"]! });
 
+		public static IEnumerable<object[]> GetHashstoneVectors() =>
+			new[] { Signet, Draft }.SelectMany(source => source.Value.Select((vector, index) =>
+				new object[] { source == Draft, index, (string)vector["comment"]! }));
+
 		[Theory]
 		[MemberData(nameof(GetVectors))]
-		public void ReferenceVector(int index, string description)
+		public void ReferenceVector(int index, string description) =>
+			ValidateVector(Vectors.Value[index]!, description, Activation);
+
+		[Theory]
+		[MemberData(nameof(GetHashstoneVectors))]
+		public void HashstoneReferenceVector(bool draft, int index, string description) =>
+			ValidateVector((draft ? Draft : Signet).Value[index]!, description,
+				ScriptVerify.P2MR | ScriptVerify.TapscriptC2, draft);
+
+		[Fact]
+		public void ValidatesEverySpendInShrincsnetHashstoneBlock3692()
 		{
-			var fixture = Vectors.Value[index]!;
-			var tx = Transaction.Parse((string)fixture["tx"]!, Network.RegTest);
-			var spentOutputs = fixture["prevouts"]!.Values<string>().Select(encoded =>
+			var fixture = LoadFixture("hashstone", "block-3692.json.gz",
+				"5de3c1c56f807c2fb1de16c680b1c263cc81317c2b2da91b5d65923704186bda");
+			var block = Block.Parse((string)fixture["block"]!, Bitcoin.Instance.Shrincsnet);
+			Assert.Equal("0000007bd0131cd22c3d8ed8dd35cfb7ab52b3a85df819ead3cbe458bce0255c", block.GetHash().ToString());
+			Assert.True(block.CheckMerkleRoot());
+			Assert.Equal(40, block.Transactions.Count);
+			Assert.Equal(39, fixture["prevouts"]!.Count());
+			int inputs = 0;
+			for (int n = 1; n < block.Transactions.Count; n++)
+			{
+				var tx = block.Transactions[n];
+				var spent = ReadPrevouts(fixture["prevouts"]![n - 1]!);
+				Assert.Equal(tx.Inputs.Count, spent.Length);
+				var validator = tx.CreateValidator(spent);
+				validator.ScriptVerify = ScriptVerify.ShrincsnetHashstone;
+				for (int i = 0; i < spent.Length; i++)
+				{
+					var witness = tx.Inputs[i].WitScript;
+					Assert.Equal(0xc2, witness.GetUnsafePush(witness.PushCount - 1)[0] & 0xfe);
+					Assert.Null(validator.ValidateInput(i).Error);
+					Assert.True(Policy.HashcoverWitnessPolicy.IsStandard(spent[i].ScriptPubKey, witness, validator.ScriptVerify));
+					inputs++;
+				}
+			}
+			Assert.Equal(55, inputs);
+		}
+
+		private static TxOut[] ReadPrevouts(JToken prevouts) =>
+			prevouts.Values<string>().Select(encoded =>
 			{
 				var output = new TxOut();
 				output.FromBytes(Encoders.Hex.DecodeData(encoded));
 				return output;
 			}).ToArray();
+
+		private static void ValidateVector(JToken fixture, string description, ScriptVerify activation, bool draft = false)
+		{
+			var tx = Transaction.Parse((string)fixture["tx"]!, Network.RegTest);
+			var spentOutputs = ReadPrevouts(fixture["prevouts"]!);
 			int input = (int)fixture["index"]!;
 			bool success = fixture["success"] is not null;
 			var spend = (fixture["success"] ?? fixture["failure"])!;
@@ -47,15 +96,17 @@ namespace NBitcoin.Tests
 
 			void Validate(ScriptVerify candidate)
 			{
+				if (draft && (candidate & ScriptVerify.TapscriptC2) != 0)
+					candidate |= ScriptVerify.TapscriptC2DraftWeights;
 				validator.ScriptVerify = candidate;
 				var actual = validator.ValidateInput(input).Error;
 				Assert.True(expected == actual, $"{description} ({candidate}): expected {expected?.ToString() ?? "success"}, actual {actual?.ToString() ?? "success"}");
 			}
 
 			Validate(flags);
-			foreach (var deployment in Deployments)
+			foreach (var deployment in new[] { ScriptVerify.None, ScriptVerify.P2MR, activation & ~ScriptVerify.P2MR, activation })
 			{
-				var candidate = (flags & ~Activation) | deployment;
+				var candidate = (flags & ~activation) | deployment;
 				if (candidate != flags &&
 					(success ? (candidate & flags) == candidate : (candidate & requires) == requires))
 					Validate(candidate);
@@ -224,21 +275,26 @@ namespace NBitcoin.Tests
 			return validator.ValidateInput(0).Error;
 		}
 
-		private static JArray LoadVectors()
+		private static JToken LoadFixture(string folder, string name, string digest)
 		{
-			var path = Path.Combine(AppContext.BaseDirectory, "data", "hashcover", "pq_script_assets.json.gz");
+			var path = Path.Combine(AppContext.BaseDirectory, "data", folder, name);
 			using var file = File.OpenRead(path);
 			using var gzip = new GZipStream(file, CompressionMode.Decompress);
 			using var raw = new MemoryStream();
 			gzip.CopyTo(raw);
-			Assert.Equal("0374e53734064933ae10211b383f603b7fb5424608deaf12423e7352bb221868",
+			Assert.Equal(digest,
 				Encoders.Hex.EncodeData(System.Security.Cryptography.SHA256.HashData(raw.GetBuffer().AsSpan(0, checked((int)raw.Length)))));
 			raw.Position = 0;
 			using var reader = new StreamReader(raw);
-			var vectors = JArray.Parse(reader.ReadToEnd());
-			Assert.Equal(90, vectors.Count);
-			Assert.Equal(53, vectors.Count(x => x["success"] is not null));
-			Assert.Equal(37, vectors.Count(x => x["failure"] is not null));
+			return JToken.Parse(reader.ReadToEnd());
+		}
+
+		private static JArray LoadVectors(string folder, string name, string digest, int valid, int invalid)
+		{
+			var vectors = (JArray)LoadFixture(folder, name, digest);
+			Assert.Equal(valid + invalid, vectors.Count);
+			Assert.Equal(valid, vectors.Count(x => x["success"] is not null));
+			Assert.Equal(invalid, vectors.Count(x => x["failure"] is not null));
 			return vectors;
 		}
 
@@ -254,11 +310,23 @@ namespace NBitcoin.Tests
 				"TAPROOT" => ScriptVerify.Taproot,
 				"P2MR" => ScriptVerify.P2MR,
 				"CHECKSHRINCS" => ScriptVerify.CheckShrincs,
+				"TAPSCRIPT_C2" => ScriptVerify.TapscriptC2,
 				_ => throw new FormatException($"Unknown verification flag '{name}'."),
 			}));
 
 		private static ScriptError ParseError(string message) => message switch
 		{
+			"Invalid P-521 signature" => ScriptError.P521Sig,
+			"Invalid P-521 signature hash type" => ScriptError.P521SigHashType,
+			"Invalid P-521 signature size" => ScriptError.P521SigSize,
+			"Invalid Schnorr signature size" => ScriptError.SchnorrSigSize,
+			"Script failed an OP_EQUALVERIFY operation" => ScriptError.EqualVerify,
+			"Script failed an OP_CHECKSIGVERIFY operation" => ScriptError.CheckSigVerify,
+			"Script failed an OP_VERIFY operation" => ScriptError.Verify,
+			"Operation not valid with the current stack size" => ScriptError.InvalidStackOperation,
+			"Script number overflowed or is non-minimally encoded" => ScriptError.UnknownError,
+			"OP_CHECKMULTISIG(VERIFY) is not available in tapscript" => ScriptError.TapscriptCheckMultiSig,
+			"OP_IF/NOTIF argument must be minimal in tapscript" => ScriptError.MinimalIf,
 			"Invalid SHRINCS signature" => ScriptError.ShrincsSig,
 			"Push value size limit exceeded" => ScriptError.PushSize,
 			"Witness program hash mismatch" => ScriptError.WitnessProgramMissmatch,

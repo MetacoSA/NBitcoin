@@ -21,9 +21,9 @@ namespace NBitcoin.Tests
 		[Theory]
 		[InlineData(0, new[] { 132 }, new[] { ScriptError.P521Sig })]
 		[InlineData(1, new[] { 5777, 132, 64 }, new[] { ScriptError.ShrincsSig, ScriptError.P521Sig, ScriptError.SchnorrSig })]
-		public void ValidatesSpendsMinedOnShrincsnet(int index, int[] signatureSizes, ScriptError[] errors)
+		public void ValidatesSpendsMinedOnTheRetiredShrincsnet(int index, int[] signatureSizes, ScriptError[] errors)
 		{
-			const ScriptVerify live = ScriptVerify.ShrincsnetHashcover | ScriptVerify.P521;
+			const ScriptVerify historical = ScriptVerify.ShrincsnetHashcover | ScriptVerify.P521;
 			string text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", "p521", "shrincsnet-spends.json")).Replace("\r\n", "\n");
 			Assert.Equal("a48c7ef32a561bf428974c6b4729931533c367f9196e39b3eae82d5e827e1890",
 				Encoders.Hex.EncodeData(SHA256.HashData(Encoding.UTF8.GetBytes(text))));
@@ -35,13 +35,13 @@ namespace NBitcoin.Tests
 
 			var witness = tx.Inputs[0].WitScript;
 			Assert.Equal(signatureSizes, witness.Pushes.SkipLast(2).Select(signature => signature.Length));
-			Assert.Null(Validate(tx, live));
-			Assert.True(Policy.HashcoverWitnessPolicy.IsStandard(prevout.ScriptPubKey, witness, live));
+			Assert.Null(Validate(tx, historical));
+			Assert.True(Policy.HashcoverWitnessPolicy.IsStandard(prevout.ScriptPubKey, witness, historical));
 			for (int i = 0; i < errors.Length; i++)
 			{
 				var altered = tx.Clone();
 				altered.Inputs[0].WitScript.GetUnsafePush(i)[^1] ^= 1;
-				Assert.Equal(errors[i], Validate(altered, live));
+				Assert.Equal(errors[i], Validate(altered, historical));
 			}
 
 			ScriptError? Validate(Transaction candidate, ScriptVerify flags)

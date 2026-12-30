@@ -25,7 +25,7 @@ namespace NBitcoin.Policy
 		{
 			if ((profile & ScriptVerify.Witness) == 0)
 				return false;
-			const ScriptVerify taprootTypes = ScriptVerify.CheckShrincs | ScriptVerify.P521;
+			const ScriptVerify taprootTypes = ScriptVerify.CheckShrincs | ScriptVerify.P521 | ScriptVerify.TapscriptC2;
 			return ((profile & ScriptVerify.P2MR) != 0 && PayToP2MRTemplate.Instance.CheckScriptPubKey(scriptPubKey)) ||
 				((profile & ScriptVerify.Taproot) != 0 && (profile & taprootTypes) != 0 &&
 				 PayToTaprootTemplate.Instance.CheckScriptPubKey(scriptPubKey));
@@ -47,14 +47,17 @@ namespace NBitcoin.Policy
 				return "Empty script path control block";
 			if (control[0] == TAPROOT_LEAF_ANNEX && (!p2mr || witness.PushCount >= 3))
 				return "Witness annexes are nonstandard";
+			var version = (TapLeafVersion)(control[0] & TAPROOT_LEAF_MASK);
+			bool c2 = version == TapLeafVersion.C2 && (profile & ScriptVerify.TapscriptC2) != 0;
+			if (!c2 && version != TapLeafVersion.C0)
+				return "Nonstandard leaf version";
 			if (p2mr)
 			{
-				if (!P2MRControlBlock.TryParse(control, out var proof) || proof.LeafVersion != TapLeafVersion.C0)
+				if (!P2MRControlBlock.TryParse(control, out _))
 					return "Nonstandard P2MR control block or leaf version";
 			}
 			else if (control.Length < TAPROOT_CONTROL_BASE_SIZE || control.Length > TAPROOT_CONTROL_MAX_SIZE ||
-				(control.Length - TAPROOT_CONTROL_BASE_SIZE) % TAPROOT_CONTROL_NODE_SIZE != 0 ||
-				(control[0] & TAPROOT_LEAF_MASK) != TAPROOT_LEAF_TAPSCRIPT)
+				(control.Length - TAPROOT_CONTROL_BASE_SIZE) % TAPROOT_CONTROL_NODE_SIZE != 0)
 			{
 				return "Nonstandard Taproot control block or leaf version";
 			}
@@ -84,7 +87,7 @@ namespace NBitcoin.Policy
 				(ScriptVerify.CheckShrincs | ScriptVerify.P521);
 			bool relaxShrincs = hasShrincs &&
 				((profile & relaxedShrincsRelay) == relaxedShrincsRelay || hashstone);
-			if (relaxShrincs)
+			if (c2 || relaxShrincs)
 				limit = ShrincsPublicKey.StatelessSignatureSize + 1;
 			else if (hasP521 && (profile & ScriptVerify.P521) != 0)
 				limit = P521PublicKey.SignatureSize + 1;

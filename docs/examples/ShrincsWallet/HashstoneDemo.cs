@@ -16,10 +16,12 @@ internal static class HashstoneDemo
 		using var p521Receive = p521Account.Derive(0);
 		using var p521Private = p521Receive.ToPrivateKey();
 		using var shrincs = ShrincsPrivateKey.FromSeed(Enumerable.Repeat((byte)0x42, 48).ToArray(), depth: 1);
+		using var changeShrincs = ShrincsPrivateKey.Generate(depth: 1);
+		using var p521Change = p521Account.Derive(1);
 		using var recipient = new Key();
-		var wallet = new HashstoneWallet(schnorrMaster.Neuter(), p521Private.PubKey, shrincs.PubKey, Network.RegTest);
+		var wallet = new HashstoneWallet(schnorrMaster.Neuter(), p521Private.PubKey, shrincs.PubKey, Bitcoin.Instance.Shrincsnet);
 		var change = new HashstoneWallet(schnorrMaster.Neuter().Derive(1),
-			p521Account.Derive(1).PubKey, shrincs.PubKey, Network.RegTest);
+			p521Change.PubKey, changeShrincs.PubKey, Bitcoin.Instance.Shrincsnet);
 		var payment = new TxOut(Money.Satoshis(60_000), recipient.PubKey.WitHash.ScriptPubKey);
 		var coin = new Coin(new OutPoint(new uint256(Enumerable.Repeat((byte)0x11, 32).ToArray()), 0),
 			new TxOut(Money.Satoshis(100_000), wallet.ScriptPubKey));
@@ -31,7 +33,7 @@ internal static class HashstoneDemo
 
 		void Show(string path, Transaction signed)
 		{
-			var decoded = Transaction.Parse(signed.ToHex(), Network.RegTest);
+			var decoded = Transaction.Parse(signed.ToHex(), Bitcoin.Instance.Shrincsnet);
 			if (!wallet.VerifySpend(decoded, coin))
 				throw new InvalidOperationException("The Hashstone witness failed local verification.");
 			Console.WriteLine($"{path}: {decoded.GetVirtualSize():N0} vB, " +

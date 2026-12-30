@@ -8,4 +8,4 @@ Run the fixture and interpreter tests from the repository root.
 dotnet test NBitcoin.Tests/NBitcoin.Tests.csproj -c Release -f net10.0 --filter 'FullyQualifiedName~HashcoverInterpreterTests'
 ```
 
-All 90 vectors run offline. The test checks the result and expected script error with the source flags, then repeats successes with applicable subsets and failures with the required deployment flags. The `ShrincsnetHashcover` tests exercise the network's different large element rules separately.
+All 90 vectors run offline. The test checks the result and expected script error with the source flags, then repeats successes with applicable subsets and failures with the required deployment flags. The `ShrincsnetHashcover` tests exercise the retired network's large element rules separately.

@@ -71,7 +71,8 @@ namespace NBitcoin.Policy
 #if HAS_SPAN
 			var profile = validator.ScriptVerify;
 			bool hashcover = profile.HasFlag(NBitcoin.ScriptVerify.Witness | NBitcoin.ScriptVerify.P2MR);
-			bool checkShrincs = profile.HasFlag(NBitcoin.ScriptVerify.Witness | NBitcoin.ScriptVerify.Taproot | NBitcoin.ScriptVerify.CheckShrincs);
+			bool checkShrincs = profile.HasFlag(NBitcoin.ScriptVerify.Witness | NBitcoin.ScriptVerify.Taproot) &&
+				(profile & (NBitcoin.ScriptVerify.CheckShrincs | NBitcoin.ScriptVerify.TapscriptC2)) != 0;
 #endif
 			foreach (var input in validator.Transaction.Inputs.AsIndexedInputs())
 			{

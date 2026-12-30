@@ -38,7 +38,10 @@ namespace NBitcoin.Crypto
 		internal ReadOnlySpan<byte> StatefulRoot => _bytes.AsSpan(2 * ElementSize, ElementSize);
 
 		/// <summary>Verifies a signature using the same context supplied when signing.</summary>
-		public bool Verify(ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature, ReadOnlySpan<byte> context = default)
+		public bool Verify(ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature, ReadOnlySpan<byte> context = default) =>
+			Verify(message, signature, context, false);
+
+		internal bool Verify(ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature, ReadOnlySpan<byte> context, bool bip363)
 		{
 			if (context.Length > byte.MaxValue || signature.IsEmpty)
 				return false;
@@ -56,7 +59,7 @@ namespace NBitcoin.Crypto
 			}
 
 			int depth = RootHeight - height;
-			int indexSize = LeafIndexSize(depth);
+			int indexSize = LeafIndexSize(depth, bip363);
 			int headerSize = SignatureHeaderSize + indexSize;
 			if (signature.Length != headerSize + StatefulBodySize(depth))
 				return false;
@@ -75,7 +78,7 @@ namespace NBitcoin.Crypto
 			return ShrincsStateful.Verify(statefulHash, StatefulRoot, height, index, digest, signature.Slice(headerSize));
 		}
 
-		internal static int LeafIndexSize(int depth) => (Math.Min(depth, 64) + 7) / 8;
+		internal static int LeafIndexSize(int depth, bool bip363 = false) => (Math.Min(depth, bip363 ? 32 : 64) + 7) / 8;
 		internal static int StatefulBodySize(int depth) => ShrincsStateful.WotsSignatureSize + depth * ElementSize;
 
 		public bool Equals(ShrincsPublicKey? other) => other is not null && _bytes.AsSpan().SequenceEqual(other._bytes);

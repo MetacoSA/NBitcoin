@@ -32,22 +32,22 @@ internal static class AnyOrAllDemo
 		var change = new AnyOrAllWallet(nextSingle.Public, nextCombined.Public);
 		var coin = new Coin(new OutPoint(new uint256(Enumerable.Repeat((byte)0x11, 32).ToArray()), 0),
 			new TxOut(Money.Satoshis(100_000), wallet.Tree.ScriptPubKey));
-		Console.WriteLine($"Receive: {wallet.Tree.GetAddress(Network.RegTest)}");
-		Console.WriteLine($"Change:  {change.Tree.GetAddress(Network.RegTest)}");
-		Show("Schnorr only", builder => builder.AddHashcoverSpend(coin, wallet.SchnorrPath, single.Schnorr, scriptVerify: ScriptVerify.Hashstone));
-		Show("P-521 only", builder => builder.AddHashcoverSpend(coin, wallet.P521Path, single.P521, scriptVerify: ScriptVerify.Hashstone));
-		Show("SHRINCS only", builder => builder.AddHashcoverSpend(coin, wallet.ShrincsPath, single.Shrincs, scriptVerify: ScriptVerify.Hashstone));
+		Console.WriteLine($"Receive: {wallet.Tree.GetAddress(Bitcoin.Instance.Shrincsnet)}");
+		Console.WriteLine($"Change:  {change.Tree.GetAddress(Bitcoin.Instance.Shrincsnet)}");
+		Show("Schnorr only", builder => builder.AddHashcoverSpend(coin, wallet.SchnorrPath, single.Schnorr, scriptVerify: ScriptVerify.ShrincsnetHashstone));
+		Show("P-521 only", builder => builder.AddHashcoverSpend(coin, wallet.P521Path, single.P521, scriptVerify: ScriptVerify.ShrincsnetHashstone));
+		Show("SHRINCS only", builder => builder.AddHashcoverSpend(coin, wallet.ShrincsPath, single.Shrincs, scriptVerify: ScriptVerify.ShrincsnetHashstone));
 		Show("All three", builder => wallet.AddCombinedSpend(builder, coin, combined.Schnorr, combined.P521, combined.Shrincs));
 
 		void Show(string path, Func<TransactionBuilder, TransactionBuilder> addSpend)
 		{
-			var signed = addSpend(Network.RegTest.CreateTransactionBuilder())
+			var signed = addSpend(Bitcoin.Instance.Shrincsnet.CreateTransactionBuilder())
 				.Send(recipient.PubKey.WitHash, Money.Satoshis(60_000))
 				.SetChange(change.Tree.ScriptPubKey)
 				.SendEstimatedFees(new FeeRate(2m))
 				.BuildTransaction(sign: true);
-			var validator = Transaction.Parse(signed.ToHex(), Network.RegTest).CreateValidator(new[] { coin.TxOut });
-			validator.ScriptVerify = ScriptVerify.Hashstone;
+			var validator = Transaction.Parse(signed.ToHex(), Bitcoin.Instance.Shrincsnet).CreateValidator(new[] { coin.TxOut });
+			validator.ScriptVerify = ScriptVerify.ShrincsnetHashstone;
 			if (validator.ValidateInput(0).Error is { } error)
 				throw new InvalidOperationException($"The {path} witness failed local verification ({error}).");
 			Console.WriteLine($"{path}: {signed.GetVirtualSize():N0} vB, {signed.GetFee(new[] { coin }).Satoshi:N0} sat fee.");

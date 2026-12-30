@@ -172,7 +172,11 @@ namespace NBitcoin.Crypto
 		/// <param name="randomness">Empty for deterministic stateless signing, or 16 random bytes for hedged stateless signing.</param>
 		/// <param name="state">Durable leaf allocator. An absent allocator, unavailable state or exhaustion selects stateless signing.</param>
 		public byte[] Sign(ReadOnlySpan<byte> message, ReadOnlySpan<byte> context = default,
-			ReadOnlySpan<byte> randomness = default, IShrincsState? state = null)
+			ReadOnlySpan<byte> randomness = default, IShrincsState? state = null) =>
+			Sign(message, context, randomness, state, false);
+
+		internal byte[] Sign(ReadOnlySpan<byte> message, ReadOnlySpan<byte> context, ReadOnlySpan<byte> randomness,
+			IShrincsState? state, bool bip363)
 		{
 			if (context.Length > byte.MaxValue)
 				throw new ArgumentException("A SHRINCS context may contain at most 255 bytes.", nameof(context));
@@ -193,7 +197,7 @@ namespace NBitcoin.Crypto
 					// A later failure still consumes this reservation.
 					_lastReserved = reserved;
 					if (reserved < LeafCount)
-						return SignStateful(hash, reserved, message, context);
+						return SignStateful(hash, reserved, message, context, bip363);
 				}
 
 				byte[] signature = new byte[StatelessSignatureSize];
@@ -212,7 +216,7 @@ namespace NBitcoin.Crypto
 			}
 		}
 
-		private byte[] SignStateful(ShrincsHash hash, int counter, ReadOnlySpan<byte> message, ReadOnlySpan<byte> context)
+		private byte[] SignStateful(ShrincsHash hash, int counter, ReadOnlySpan<byte> message, ReadOnlySpan<byte> context, bool bip363)
 		{
 			int depth = _depth;
 			ulong index = (ulong)counter;
@@ -223,7 +227,7 @@ namespace NBitcoin.Crypto
 			}
 
 			int height = RootHeight - depth;
-			int indexSize = LeafIndexSize(depth);
+			int indexSize = LeafIndexSize(depth, bip363);
 			int headerSize = SignatureHeaderSize + indexSize;
 			byte[] signature = new byte[headerSize + StatefulBodySize(depth)];
 			signature[0] = (byte)height;

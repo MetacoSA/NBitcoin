@@ -161,7 +161,7 @@ namespace NBitcoin
 
 		internal bool CheckShrincsSignature(byte[] signature, byte[] publicKey, ExecutionData executionData, out ScriptError error)
 		{
-			if (!ShrincsTransactionSignature.TryParse(signature, out var parsed, out error))
+			if (!ShrincsTransactionSignature.TryParse(signature, out var parsed, out error, executionData.TapscriptC2))
 				return false;
 			if (RequiredTaprootSigHash is TaprootSigHash required && parsed.SigHash != required)
 			{
@@ -181,6 +181,7 @@ namespace NBitcoin
 			}
 			var data = new TaprootExecutionData(Index, executionData.TapleafHash)
 			{
+				TapscriptC2 = executionData.TapscriptC2,
 				AnnexHash = executionData.AnnexHash,
 				CodeseparatorPosition = executionData.CodeseparatorPosition
 			};
@@ -328,6 +329,7 @@ namespace NBitcoin
 		public uint256 TapleafHash { get; internal set; }
 		public uint CodeseparatorPosition { get; set; } = 0xffffffff;
 		public long ValidationWeightLeft { get; set; }
+		internal bool TapscriptC2 { get; set; }
 	}
 	public class ScriptEvaluationContext
 	{
@@ -771,7 +773,7 @@ namespace NBitcoin
 				if (!this.ScriptVerify.HasFlag(ScriptVerify.Taproot))
 					return SetSuccess(ScriptError.OK);
 				if (stack.Count == 0) return SetError(ScriptError.WitnessProgramEmpty);
-				if ((ScriptVerify & (ScriptVerify.CheckShrincs | ScriptVerify.P521)) != 0)
+				if ((ScriptVerify & (ScriptVerify.CheckShrincs | ScriptVerify.P521 | ScriptVerify.TapscriptC2)) != 0)
 					checker.PrecomputeSingleSpentOutput();
 				if (stack.Count >= 2 && stack.First() is byte[] b && b.Length > 0 && b[0] == ANNEX_TAG)
 				{
@@ -806,9 +808,8 @@ namespace NBitcoin
 					{
 						return SetError(ScriptError.WitnessProgramMissmatch);
 					}
-					if ((control[0] & TAPROOT_LEAF_MASK) == TAPROOT_LEAF_TAPSCRIPT)
+					if (IsTapscript((TapLeafVersion)(control[0] & TAPROOT_LEAF_MASK)))
 					{
-						// Tapscript (leaf version 0xc0)
 						ExecutionData.ValidationWeightLeft = witness.GetSerializedSize() + VALIDATION_WEIGHT_OFFSET;
 						return ExecuteWitnessScript(stack, execScript, HashVersion.Tapscript, checker);
 					}
@@ -846,6 +847,12 @@ namespace NBitcoin
 		}
 
 #if HAS_SPAN
+		private bool IsTapscript(TapLeafVersion version)
+		{
+			ExecutionData.TapscriptC2 = version == TapLeafVersion.C2 && (ScriptVerify & ScriptVerify.TapscriptC2) != 0;
+			return version == TapLeafVersion.C0 || ExecutionData.TapscriptC2;
+		}
+
 		private bool VerifyP2MRWitness(WitScript witness, byte[] program, TransactionChecker checker, ContextStack<byte[]> stack)
 		{
 			if (stack.Count == 0)
@@ -870,7 +877,7 @@ namespace NBitcoin
 			ExecutionData.TapleafHash = leaf.LeafHash;
 			if (!proof.VerifyCommitment(leaf, new uint256(program)))
 				return SetError(ScriptError.WitnessProgramMissmatch);
-			if ((byte)proof.LeafVersion != TAPROOT_LEAF_TAPSCRIPT)
+			if (!IsTapscript(proof.LeafVersion))
 				return (ScriptVerify & ScriptVerify.DiscourageUpgradableTaprootVersion) == 0
 					? SetSuccess(ScriptError.OK) : SetError(ScriptError.DiscourageUpgradableTaprootVersion);
 			checker.PrecomputeSingleSpentOutput();
@@ -953,7 +960,7 @@ namespace NBitcoin
 		private bool ExecuteWitnessScript(ContextStack<byte[]> stack, Script scriptPubKey, HashVersion sigversion, TransactionChecker checker)
 		{
 			var ctx = this.Clone();
-			bool hashcover = (ScriptVerify & (ScriptVerify.CheckShrincs | ScriptVerify.P2MR)) != 0;
+			bool hashcover = ExecutionData.TapscriptC2 || (ScriptVerify & (ScriptVerify.CheckShrincs | ScriptVerify.P2MR)) != 0;
 			bool hasShrincsOp = false;
 			ctx.Stack.Clear();
 			foreach (var item in stack.Reverse())
@@ -968,7 +975,7 @@ namespace NBitcoin
 					if (hashcover && op.IsInvalid && opcode <= OpcodeType.OP_PUSHDATA4)
 						return SetError(ScriptError.BadOpCode);
 #if HAS_SPAN
-					if ((ScriptVerify & ScriptVerify.CheckShrincs) != 0 && IsCheckShrincs(opcode))
+					if (!ExecutionData.TapscriptC2 && (ScriptVerify & ScriptVerify.CheckShrincs) != 0 && IsCheckShrincs(opcode))
 					{
 						hasShrincsOp = true;
 						continue;
@@ -989,7 +996,7 @@ namespace NBitcoin
 			}
 
 			bool restrictLargeElements = hasShrincsOp && (ScriptVerify & ScriptVerify.RestrictLargeTapscriptElements) != 0;
-			int pushLimit = hasShrincsOp && !restrictLargeElements ? MAX_SHRINCS_SCRIPT_ELEMENT_SIZE : MAX_SCRIPT_ELEMENT_SIZE;
+			int pushLimit = ExecutionData.TapscriptC2 || (hasShrincsOp && !restrictLargeElements) ? MAX_SHRINCS_SCRIPT_ELEMENT_SIZE : MAX_SCRIPT_ELEMENT_SIZE;
 			if (!restrictLargeElements)
 			{
 				foreach (var item in stack)
@@ -2053,12 +2060,19 @@ namespace NBitcoin
      *    the script execution fails when using non-empty invalid signature.
      */
 			success = !(sig.Length is 0);
-			bool p521 = (ScriptVerify & ScriptVerify.P521) != 0 && pubkey.Length == P521PublicKey.Size;
+			bool p521 = pubkey.Length == P521PublicKey.Size && (ExecutionData.TapscriptC2 || (ScriptVerify & ScriptVerify.P521) != 0);
+			bool shrincs = ExecutionData.TapscriptC2 && pubkey.Length == ShrincsPublicKey.Size;
 			if (success)
 			{
 				// Implement the sigops/witnesssize ratio test.
 				// Passing with an upgradable public key version is also counted.
-				ExecutionData.ValidationWeightLeft -= p521 ? P521_VALIDATION_WEIGHT : VALIDATION_WEIGHT_PER_SIGOP_PASSED;
+				long weight = p521 ? P521_VALIDATION_WEIGHT : VALIDATION_WEIGHT_PER_SIGOP_PASSED;
+				if (shrincs)
+				{
+					bool draft = (ScriptVerify & ScriptVerify.TapscriptC2DraftWeights) != 0;
+					weight = sig[0] == ShrincsPublicKey.RootHeight ? (draft ? 1000 : 750) : (draft ? 250 : 160);
+				}
+				ExecutionData.ValidationWeightLeft -= weight;
 				if (ExecutionData.ValidationWeightLeft < 0)
 					return SetError(ScriptError.TapscriptValidationWeight);
 			}
@@ -2068,6 +2082,11 @@ namespace NBitcoin
 			else if (pubkey.Length is 32)
 			{
 				if (success && !checker.CheckSchnorrSignature(sig, pubkey, sigversion, ExecutionData, out var err))
+					return SetError(err);
+			}
+			else if (shrincs)
+			{
+				if (success && !checker.CheckShrincsSignature(sig, pubkey, ExecutionData, out var err))
 					return SetError(err);
 			}
 			else if (p521)

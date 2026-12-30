@@ -12,8 +12,8 @@ namespace NBitcoin.Tests
 	[Trait("UnitTest", "UnitTest")]
 	public sealed class AnyOrAllWalletTests : IDisposable
 	{
-		private const ScriptVerify Flags = ScriptVerify.Hashstone;
-		private const ScriptVerify ShrincsnetFlags = ScriptVerify.ShrincsnetHashcover | ScriptVerify.P521;
+		private const ScriptVerify Flags = ScriptVerify.ShrincsnetHashstone;
+		private const ScriptVerify Consensus = ScriptVerify.Consensus | ScriptVerify.P2MR | ScriptVerify.TapscriptC2;
 		private static readonly Network Chain = Bitcoin.Instance.Shrincsnet;
 		private readonly Key schnorr = new(Secret(32, 1));
 		private readonly Key allSchnorr = new(Secret(32, 2));
@@ -35,6 +35,10 @@ namespace NBitcoin.Tests
 		public void EachKeySpendsAloneAndAllThreeSpendTogether()
 		{
 			var rate = new FeeRate(2m);
+			Assert.Throws<ArgumentException>(() => Chain.CreateTransactionBuilder()
+				.AddHashcoverSpend(coin, wallet.ShrincsPath, shrincs, scriptVerify: ScriptVerify.Hashcover));
+			Assert.Throws<ArgumentException>(() => Chain.CreateTransactionBuilder()
+				.AddHashcoverSpend(coin, wallet.ShrincsPath, shrincs, scriptVerify: Flags | ScriptVerify.CheckShrincs));
 			Check(builder => builder.AddHashcoverSpend(coin, wallet.SchnorrPath, schnorr, scriptVerify: Flags), [64, 34, 65]);
 			Check(builder => builder.AddHashcoverSpend(coin, wallet.P521Path, p521, scriptVerify: Flags), [132, 68, 65]);
 			Check(builder => builder.AddHashcoverSpend(coin, wallet.ShrincsPath, shrincs, scriptVerify: Flags), [5777, 50, 65]);
@@ -52,8 +56,9 @@ namespace NBitcoin.Tests
 				var witness = parsed.Inputs[0].WitScript;
 				Assert.Equal(witnessSizes, witness.Pushes.Select(item => item.Length));
 				Assert.Null(Validate(parsed, Flags));
-				Assert.Null(Validate(parsed, ShrincsnetFlags));
-				Assert.True(Policy.HashcoverWitnessPolicy.IsStandard(coin.ScriptPubKey, witness, ShrincsnetFlags));
+				Assert.Null(Validate(parsed, Consensus));
+				Assert.Equal(0xc3, witness.GetUnsafePush(witness.PushCount - 1)[0]);
+				Assert.True(Policy.HashcoverWitnessPolicy.IsStandard(coin.ScriptPubKey, witness, Flags));
 				Assert.True(parsed.GetFee(new[] { coin }) >= rate.GetFee(parsed.GetVirtualSize()));
 			}
 		}
@@ -61,9 +66,10 @@ namespace NBitcoin.Tests
 		[Fact]
 		public void MatchesTheFourLeafDescriptor()
 		{
-			string expression = "mr({{pk(" + Hex(schnorr.PubKey.TaprootInternalKey.ToBytes()) + "),p521(" + Hex(p521.PubKey.ToBytes()) +
-				")},{shrincs(" + Hex(shrincs.PubKey.ToBytes()) + "),raw(20" + Hex(allSchnorr.PubKey.TaprootInternalKey.ToBytes()) +
-				"ad42" + Hex(allP521.PubKey.ToBytes()) + "ad30" + Hex(allShrincs.PubKey.ToBytes()) + "d2)}})";
+			string expression = "mr({{raw(20" + Hex(schnorr.PubKey.TaprootInternalKey.ToBytes()) + "ac,c2),raw(42" +
+				Hex(p521.PubKey.ToBytes()) + "ac,c2)},{raw(30" + Hex(shrincs.PubKey.ToBytes()) +
+				"ac,c2),raw(20" + Hex(allSchnorr.PubKey.TaprootInternalKey.ToBytes()) +
+				"ad42" + Hex(allP521.PubKey.ToBytes()) + "ad30" + Hex(allShrincs.PubKey.ToBytes()) + "ac,c2)}})";
 			var tree = HashcoverDescriptor.Parse(expression, Chain, requireChecksum: false).Derive();
 			Assert.Equal(tree.GetAddress(Chain).ToString(), wallet.Tree.GetAddress(Chain).ToString());
 		}
@@ -86,7 +92,7 @@ namespace NBitcoin.Tests
 			foreach (byte[][] wrong in new byte[][][] { [[], nist, ec], [pq, [], ec], [pq, nist, []], [pq, ec, nist], [nist, pq, ec] })
 				Assert.Throws<InvalidOperationException>(() => combined.Clone().Inputs[0].FinalizeHashcover(path, wrong, Flags));
 			combined.Inputs[0].FinalizeHashcover(path, [pq, nist, ec], Flags);
-			Assert.Null(Validate(combined.ExtractHashcoverTransaction(Flags), ShrincsnetFlags));
+			Assert.Null(Validate(combined.ExtractHashcoverTransaction(Flags), Consensus));
 		}
 
 		[Fact]
@@ -95,7 +101,7 @@ namespace NBitcoin.Tests
 			var tx = Unsigned();
 			tx.Inputs[0].WitScript = wallet.P521Path.CreateWitness([new byte[P521PublicKey.SignatureSize]]);
 			Assert.Null(Validate(tx, ScriptVerify.Consensus | ScriptVerify.P2MR | ScriptVerify.CheckShrincs));
-			Assert.Equal(ScriptError.DiscourageUpgradablePubKeyType, Validate(tx, ScriptVerify.Hashcover));
+			Assert.Equal(ScriptError.DiscourageUpgradableTaprootVersion, Validate(tx, ScriptVerify.Hashcover));
 			Assert.Equal(ScriptError.P521Sig, Validate(tx, Flags));
 		}
 

@@ -175,6 +175,31 @@ namespace NBitcoin.Tests
 			Assert.Equal(2, psbt.ExtractHashcoverTransaction(Flags).Inputs.Count);
 		}
 
+		[Theory]
+		[InlineData(PSBTVersion.PSBTv0, 33)]
+		[InlineData(PSBTVersion.PSBTv2, 255)]
+		public void HashstoneC2RoundTripsTheBip363Index(PSBTVersion version, int depth)
+		{
+			using var key = ShrincsPrivateKey.FromSeed(new byte[48], depth: depth);
+			var leaf = new TapScript(new Script(Op.GetPushOp(key.PubKey.ToBytes()), OpcodeType.OP_CHECKSIG), TapLeafVersion.C2);
+			var tree = P2MRSpendInfo.FromLeaf(leaf);
+			var path = HashcoverSpendPath.FromP2MR(leaf, tree.GetControlBlock(leaf));
+			var tx = NewTransaction(tree.ScriptPubKey, out var coin);
+			var input = tx.CreatePSBT(Chain, version).AddCoins(coin).Inputs[0];
+			var state = new Counter(depth - 1);
+			var signature = input.SignHashcover(path, key, state: state);
+			Assert.Equal(depth, state.Reservations);
+			Assert.Equal(531 + 4 + 16 * depth, signature.Length);
+			Assert.False(ShrincsTransactionSignature.TryParse(signature.ToBytes(), out _));
+			Assert.True(ShrincsTransactionSignature.TryParse(signature.ToBytes(), TapLeafVersion.C2, out var parsed));
+			Assert.Equal(((byte)(255 - depth), 1UL), parsed.StatefulLeaf!.Value);
+			var restored = PSBT.Load(input.PSBT.ToBytes(), Chain).Inputs[0];
+			Assert.Equal(signature.ToBytes(), restored.GetHashcoverSignature(path, key.PubKey)!.ToBytes());
+			restored.FinalizeHashcover(path, [signature.ToBytes()], ScriptVerify.ShrincsnetHashstone);
+			Assert.Equal(path.CreateWitness([signature.ToBytes()]),
+				restored.PSBT.ExtractHashcoverTransaction(ScriptVerify.ShrincsnetHashstone).Inputs[0].WitScript);
+		}
+
 		[Fact]
 		public void SupportsTaprootHashcoverWithAnnexAndCodeSeparator()
 		{
@@ -210,9 +235,9 @@ namespace NBitcoin.Tests
 			return tx;
 		}
 
-		private sealed class Counter : IShrincsState
+		private sealed class Counter(int start = 0) : IShrincsState
 		{
-			public int Reservations { get; private set; }
+			public int Reservations { get; private set; } = start;
 			public int? ReserveLeaf(ShrincsPublicKey key, int leafCount) => Reservations++;
 		}
 	}

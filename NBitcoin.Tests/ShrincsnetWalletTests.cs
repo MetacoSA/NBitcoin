@@ -39,7 +39,9 @@ namespace NBitcoin.Tests
 			byte[] challenge = Encoders.Hex.DecodeData(ShrincsnetSettings.Challenge);
 			byte[] digest = SHA256.HashData(SHA256.HashData([(byte)challenge.Length, .. challenge]));
 			Assert.Equal(digest[..4], network.MagicBytes);
-			Assert.Equal(new byte[] { 0x2d, 0xae, 0x4e, 0x98 }, network.MagicBytes);
+			Assert.Equal(new byte[] { 0x79, 0x2c, 0xf6, 0x96 }, network.MagicBytes);
+			Assert.Equal(1, ShrincsnetSettings.HashstoneActivationHeight);
+			Assert.Equal("000001b79fd622b52cdda534e19b38d95414b0aa1ed7fa408e02c6ea7606c6bb", ShrincsnetSettings.ActivationBlockHash);
 			Assert.Throws<ArgumentException>(() => bitcoin.InitCustomSignet(SignetSettings.Default with { Name = "SHRINCSnet" }));
 		}
 
@@ -51,7 +53,7 @@ namespace NBitcoin.Tests
 			var pq = new ShrincsPublicKey(Encoders.Hex.DecodeData(
 				"053e471bdc1ae18063cfe61c75931f280c7bf9c4a7fff0330aa0ce684912d6a2a597bd884523cc1bc10626e6c4186840"));
 			var policy = new ShrincsnetWallet(new ExtPubKey(normal, chainCode), pq);
-			Assert.Equal("522054428209a0af26fa97bdfe5ba10dc311d4122bad00eecb5e093355a744c1eab3",
+			Assert.Equal("5220f05540049935d9e279b01acf2e41d3360795b6ef246b60cd6b1550586243c56f",
 				policy.ScriptPubKey.ToHex());
 			Assert.StartsWith("tb1z", policy.Address);
 			Assert.Equal(policy.ScriptPubKey.ToBytes()[2..], Encoders.Bech32("tb").Decode(policy.Address, out byte version));
@@ -82,7 +84,7 @@ namespace NBitcoin.Tests
 				Assert.True(policy.VerifySpend(parsed, coin));
 				var witness = parsed.Inputs[0].WitScript;
 				Assert.Equal(witnessSizes, Enumerable.Range(0, witness.PushCount).Select(i => witness.GetUnsafePush(i).Length));
-				Assert.Equal(0xc1, witness.GetUnsafePush(2)[0]);
+				Assert.Equal(0xc3, witness.GetUnsafePush(2)[0]);
 				Assert.Equal(vsize, parsed.GetVirtualSize());
 				Assert.Equal(Money.Satoshis(vsize * 2), parsed.GetFee(new[] { coin }));
 				var changedPrevout = new Coin(coin.Outpoint, new TxOut(coin.Amount + Money.Satoshis(1), coin.ScriptPubKey));

@@ -8,7 +8,7 @@ internal static class ShrincsnetDemo
 {
 	public static void Run()
 	{
-		Console.WriteLine("Offline SHRINCSnet Hashcover demo with synthetic coins. Do not fund these outputs.");
+		Console.WriteLine("Offline SHRINCSnet Hashstone demo with synthetic coins. Do not fund these outputs.");
 		var master = ExtKey.CreateFromSeed(RandomNumberGenerator.GetBytes(32));
 		using var masterKey = master.PrivateKey;
 		var receive = master.Derive(new KeyPath("0/0"));
@@ -26,7 +26,7 @@ internal static class ShrincsnetDemo
 		var rate = new FeeRate(2m);
 		Console.WriteLine($"Receive: {wallet.Address}");
 		Console.WriteLine($"Change:  {changeWallet.Address}");
-		Console.WriteLine($"Required network checkpoint: block {ShrincsnetSettings.HashcoverActivationHeight} ({ShrincsnetSettings.ActivationBlockHash}).");
+		Console.WriteLine($"Required network checkpoint: block {ShrincsnetSettings.HashstoneActivationHeight} ({ShrincsnetSettings.ActivationBlockHash}).");
 		Show("Schnorr", wallet.Spend(coin, payment, changeWallet.ScriptPubKey, rate, receiveKey));
 		Show("Stateless SHRINCS", wallet.Spend(coin, payment, changeWallet.ScriptPubKey, rate, receivePq));
 

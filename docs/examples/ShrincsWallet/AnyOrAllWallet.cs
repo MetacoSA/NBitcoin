@@ -21,11 +21,11 @@ namespace NBitcoin.Examples
 			this.combined = combined;
 			var schnorrLeaf = Leaf(Op.GetPushOp(single.Schnorr.ToBytes()), OpcodeType.OP_CHECKSIG);
 			var p521Leaf = Leaf(Op.GetPushOp(single.P521.ToBytes()), OpcodeType.OP_CHECKSIG);
-			var shrincsLeaf = Leaf(Op.GetPushOp(single.Shrincs.ToBytes()), OpcodeType.OP_CHECKSHRINCS);
+			var shrincsLeaf = Leaf(Op.GetPushOp(single.Shrincs.ToBytes()), OpcodeType.OP_CHECKSIG);
 			var combinedLeaf = Leaf(
 				Op.GetPushOp(combined.Schnorr.ToBytes()), OpcodeType.OP_CHECKSIGVERIFY,
 				Op.GetPushOp(combined.P521.ToBytes()), OpcodeType.OP_CHECKSIGVERIFY,
-				Op.GetPushOp(combined.Shrincs.ToBytes()), OpcodeType.OP_CHECKSHRINCS);
+				Op.GetPushOp(combined.Shrincs.ToBytes()), OpcodeType.OP_CHECKSIG);
 			Tree = P2MRSpendInfo.Combine(
 				P2MRSpendInfo.Combine(P2MRSpendInfo.FromLeaf(schnorrLeaf), P2MRSpendInfo.FromLeaf(p521Leaf)),
 				P2MRSpendInfo.Combine(P2MRSpendInfo.FromLeaf(shrincsLeaf), P2MRSpendInfo.FromLeaf(combinedLeaf)));
@@ -51,7 +51,7 @@ namespace NBitcoin.Examples
 					input.SignHashcover(CombinedPath, schnorr);
 					input.SignHashcover(CombinedPath, p521);
 					input.SignHashcover(CombinedPath, shrincs);
-				}, ScriptVerify.Hashstone);
+				}, ScriptVerify.ShrincsnetHashstone);
 		}
 
 		/// <summary>Returns the three signatures in witness order, or null while one is missing.</summary>
@@ -62,7 +62,7 @@ namespace NBitcoin.Examples
 				? [shrincs.ToBytes(), p521.ToBytes(), schnorr.ToBytes()]
 				: null;
 
-		private static TapScript Leaf(params Op[] ops) => new(new Script(ops), TapLeafVersion.C0);
+		private static TapScript Leaf(params Op[] ops) => new(new Script(ops), TapLeafVersion.C2);
 
 		private HashcoverSpendPath Path(TapScript leaf) => HashcoverSpendPath.FromP2MR(leaf, Tree.GetControlBlock(leaf));
 	}

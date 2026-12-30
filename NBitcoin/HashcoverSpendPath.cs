@@ -78,12 +78,13 @@ namespace NBitcoin
 		public TaprootExecutionData CreateExecutionData(int inputIndex, TaprootSigHash sighash = TaprootSigHash.Default,
 			uint codeSeparatorPosition = uint.MaxValue)
 		{
-			if (Leaf.Version != TapLeafVersion.C0)
-				throw new InvalidOperationException("Tapscript signing requires a 0xc0 leaf.");
+			if (Leaf.Version is not (TapLeafVersion.C0 or TapLeafVersion.C2))
+				throw new InvalidOperationException("Tapscript signing requires a 0xc0 or 0xc2 leaf.");
 			if ((uint)sighash > byte.MaxValue)
 				throw new ArgumentOutOfRangeException(nameof(sighash));
 			var data = new TaprootExecutionData(inputIndex, Leaf.LeafHash)
 			{
+				TapscriptC2 = Leaf.Version == TapLeafVersion.C2,
 				SigHash = sighash,
 				CodeseparatorPosition = codeSeparatorPosition,
 			};

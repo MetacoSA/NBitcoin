@@ -25,9 +25,36 @@ namespace NBitcoin
 		public bool IsStateless => _signature[0] == ShrincsPublicKey.RootHeight;
 		public int Length => _signature.Length + (SigHash == TaprootSigHash.Default ? 0 : 1);
 
-		public static ShrincsTransactionSignature Parse(ReadOnlySpan<byte> bytes)
+		public (byte Height, ulong Index)? StatefulLeaf
 		{
-			if (TryParse(bytes, out var signature))
+			get
+			{
+				if (IsStateless)
+					return null;
+				byte height = _signature[0];
+				int end = _signature.Length - ShrincsPublicKey.StatefulBodySize(ShrincsPublicKey.RootHeight - height);
+				ulong index = 0;
+				for (int i = ShrincsPublicKey.SignatureHeaderSize; i < end; i++)
+					index = (index << 8) | _signature[i];
+				return (height, index);
+			}
+		}
+
+		public static int StatefulSize(int depth, TapLeafVersion version)
+		{
+			if (depth < 1 || depth > ShrincsPublicKey.RootHeight)
+				throw new ArgumentOutOfRangeException(nameof(depth));
+			if (version is not (TapLeafVersion.C0 or TapLeafVersion.C2))
+				throw new ArgumentOutOfRangeException(nameof(version));
+			return ShrincsPublicKey.SignatureHeaderSize + ShrincsPublicKey.LeafIndexSize(depth, version == TapLeafVersion.C2) +
+				ShrincsPublicKey.StatefulBodySize(depth);
+		}
+
+		public static ShrincsTransactionSignature Parse(ReadOnlySpan<byte> bytes) => Parse(bytes, TapLeafVersion.C0);
+
+		public static ShrincsTransactionSignature Parse(ReadOnlySpan<byte> bytes, TapLeafVersion version)
+		{
+			if (TryParse(bytes, version, out var signature))
 				return signature;
 			throw new FormatException("Invalid SHRINCS transaction signature.");
 		}
@@ -35,8 +62,16 @@ namespace NBitcoin
 		public static bool TryParse(ReadOnlySpan<byte> bytes, [NotNullWhen(true)] out ShrincsTransactionSignature? result)
 			=> TryParse(bytes, out result, out _);
 
+		public static bool TryParse(ReadOnlySpan<byte> bytes, TapLeafVersion version,
+			[NotNullWhen(true)] out ShrincsTransactionSignature? result)
+		{
+			result = null;
+			return version is TapLeafVersion.C0 or TapLeafVersion.C2 &&
+				TryParse(bytes, out result, out _, version == TapLeafVersion.C2);
+		}
+
 		internal static bool TryParse(ReadOnlySpan<byte> bytes, [NotNullWhen(true)] out ShrincsTransactionSignature? result,
-			out ScriptError error)
+			out ScriptError error, bool bip363 = false)
 		{
 			result = null;
 			error = ScriptError.ShrincsSigSize;
@@ -45,7 +80,7 @@ namespace NBitcoin
 
 			int depth = ShrincsPublicKey.RootHeight - bytes[0];
 			int length = depth == 0 ? ShrincsPublicKey.StatelessSignatureSize :
-				ShrincsPublicKey.SignatureHeaderSize + ShrincsPublicKey.LeafIndexSize(depth) + ShrincsPublicKey.StatefulBodySize(depth);
+				StatefulSize(depth, bip363 ? TapLeafVersion.C2 : TapLeafVersion.C0);
 			if (bytes.Length != length && bytes.Length != length + 1)
 				return false;
 
@@ -100,7 +135,7 @@ namespace NBitcoin
 			Span<byte> randomness = stackalloc byte[randomized ? ShrincsPublicKey.ElementSize : 0];
 			if (randomized)
 				RandomNumberGenerator.Fill(randomness);
-			return new ShrincsTransactionSignature(key.Sign(hash, Context, randomness, state), hashType);
+			return new ShrincsTransactionSignature(key.Sign(hash, Context, randomness, state, executionData.TapscriptC2), hashType);
 		}
 
 		/// <summary>Verifies against the signature's encoded sighash using the supplied input and leaf data.</summary>
@@ -119,7 +154,7 @@ namespace NBitcoin
 
 			Span<byte> hash = stackalloc byte[32];
 			GetSignatureHash(transaction, prevouts, executionData, SigHash).ToBytes(hash);
-			return key.Verify(hash, _signature, Context);
+			return key.Verify(hash, _signature, Context, executionData.TapscriptC2);
 		}
 
 		private static uint256 GetSignatureHash(Transaction transaction, PrecomputedTransactionData prevouts,

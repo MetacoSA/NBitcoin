@@ -41,7 +41,8 @@ namespace NBitcoin.BuilderExtensions
 				throw new ArgumentNullException(nameof(satisfy));
 			if (maximumStackElementSizes is null)
 				throw new ArgumentNullException(nameof(maximumStackElementSizes));
-			if (path.Leaf.Version != TapLeafVersion.C0 || !path.VerifyCommitment(coin.ScriptPubKey))
+			bool c2 = path.Leaf.Version == TapLeafVersion.C2 && (flags & ScriptVerify.TapscriptC2) != 0;
+			if ((path.Leaf.Version != TapLeafVersion.C0 && !c2) || !path.VerifyCommitment(coin.ScriptPubKey))
 				throw new ArgumentException("The selected tapscript path does not match the coin.", nameof(path));
 			HashcoverPSBT.CheckFlags(flags);
 			var sizes = maximumStackElementSizes.Take(1001).ToArray();

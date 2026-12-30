@@ -126,7 +126,7 @@ namespace NBitcoin
 			CheckPath(input, path);
 			if (!input.Unknown.TryGetValue(SignatureKey(Shrincs, path, key.ToBytes(), codeSeparatorPosition), out var value))
 				return null;
-			if (!ShrincsTransactionSignature.TryParse(value, out var signature))
+			if (!ShrincsTransactionSignature.TryParse(value, path.Leaf.Version, out var signature))
 				throw new FormatException("Invalid SHRINCS signature in a Hashcover PSBT.");
 			var mode = PrepareSigning(input, path, signature!.SigHash, codeSeparatorPosition, out var tx, out var precomputed);
 			if (!signature.Verify(key, tx, precomputed, mode))
@@ -267,10 +267,12 @@ namespace NBitcoin
 		internal static void CheckFlags(ScriptVerify flags)
 		{
 			var required = ScriptVerify.Witness | ScriptVerify.Taproot | ScriptVerify.P2MR |
-				ScriptVerify.CheckShrincs | ScriptVerify.DiscourageUpgradableTaprootVersion |
+				ScriptVerify.DiscourageUpgradableTaprootVersion |
 				ScriptVerify.DiscourageOpSuccess | ScriptVerify.DiscourageUpgradablePubKeyType |
 				ScriptVerify.DiscourageUpgradableWitnessProgram;
-			if ((flags & required) != required)
+			var scheme = flags & (ScriptVerify.CheckShrincs | ScriptVerify.TapscriptC2);
+			if ((flags & required) != required || scheme == 0 ||
+				(scheme.HasFlag(ScriptVerify.TapscriptC2) && (flags & (ScriptVerify.CheckShrincs | ScriptVerify.P521)) != 0))
 				throw new ArgumentException("Use a Hashcover validation profile that rejects unrecognized leaves, opcodes and keys.", nameof(flags));
 		}
 

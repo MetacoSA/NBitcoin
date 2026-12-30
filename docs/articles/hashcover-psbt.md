@@ -1,6 +1,6 @@
 # Hashcover transactions and PSBTs
 
-The Hashcover drafts define the on-chain P2MR script path and the three CHECKSHRINCS opcodes. Hashstone adds 66-byte P-521 keys to the tapscript signature opcodes. NBitcoin provides transaction building and PSBT transport for those drafts on .NET 10 and .NET Standard 2.1. Select the draft rules explicitly. For SHRINCSnet, use `Bitcoin.Instance.Shrincsnet` and `ScriptVerify.ShrincsnetHashcover`, and add `ScriptVerify.P521` for scripts with P-521 keys. For the Hashstone draft, use `ScriptVerify.Hashstone`.
+NBitcoin's `Hashcover` APIs transport P2MR and Taproot script paths, including [Hashstone C2](hashstone.md) leaves, on .NET 10 and .NET Standard 2.1. On the restarted SHRINCSnet use `Bitcoin.Instance.Shrincsnet`, `TapLeafVersion.C2` and `ScriptVerify.ShrincsnetHashstone`. Pass this profile explicitly to the builder, combiner, finalizer and extractor. The original defaults target the earlier CHECKSHRINCS drafts.
 
 ## Plan and sign a payment
 
@@ -8,7 +8,7 @@ Create each P2MR leaf as a `TapScript`, then build its tree with `P2MRSpendInfo.
 
 ```csharp
 Network network = Bitcoin.Instance.Shrincsnet;
-const ScriptVerify flags = ScriptVerify.ShrincsnetHashcover;
+const ScriptVerify flags = ScriptVerify.ShrincsnetHashstone;
 var builder = network.CreateTransactionBuilder()
     .AddHashcoverSpend(fundingCoin, path, shrincsPrivateKey, scriptVerify: flags)
     .Send(recipient, amount)
@@ -27,7 +27,7 @@ Use PSBT v0 or v2. Create the PSBT from the unsigned transaction, then add all s
 
 Add advertised paths with `PSBTInput.AddHashcoverPath`. Signers can call `SignHashcover` on separate copies and exchange the partial PSBTs. `CombineHashcover` makes a new PSBT after checking the matching transaction, prevouts, declared sighashes, known Hashcover fields and signatures. Get each partial signature by path, key and code-separator position with `GetHashcoverSignature`. The caller orders those signatures and any other arguments to satisfy the script. `FinalizeHashcover` builds and verifies the witness, clears the Hashcover fields for that input and writes its standard final-witness field. `ExtractHashcoverTransaction` checks all final witnesses using the selected rules.
 
-The finalizer can validate scripts with an annex. Relay policy treats annexes as nonstandard. The reference node limits tapscript argument items to 80 bytes for relay. SHRINCSnet increases that limit to 133 bytes for scripts that push a 66-byte P-521 key directly before an `OP_CHECKSIG*` opcode, and to 5,778 bytes for scripts containing a CHECKSHRINCS opcode. Connect to a node with the intended rules and confirm its admission policy. [Reference relay policy](https://github.com/bitcoin-hashcover/bitcoin/blob/f546324fd461e0794273c7cbe0f2c5e1cf1195ce/src/policy/policy.cpp) · [SHRINCSnet relay policy](https://github.com/shrincsnet/bitcoin-dev/blob/a4e4dbfd6bbec632e352b2138fce2a2b0635bffc/src/policy/policy.cpp)
+The finalizer can validate scripts with an annex. Relay policy treats annexes as nonstandard. The [SHRINCSnet node](https://github.com/shrincsnet/bitcoin-dev/blob/8067cc7d2e93995eff81c93a8f2fd43a24282ccf/src/policy/policy.cpp) allows witness arguments up to 5,778 bytes in C2 leaves. Confirm the node enforces C2 before funding an address.
 
 ## Experimental transport format
 
@@ -37,7 +37,7 @@ The current Hashcover drafts leave PSBT transport open. NBitcoin uses [BIP174 pr
 | --- | --- | --- |
 | `01` path | 32-byte SHA-256 of the entire value | Type byte (`01` for P2TR or `02` for P2MR), 4-byte little-endian control-block length, 4-byte little-endian script length, control block, script, optional annex |
 | `02` Schnorr signature | 32-byte path ID, 4-byte little-endian code-separator position, 32-byte x-only public key | BIP342 signature with optional sighash suffix |
-| `03` SHRINCS signature | 32-byte path ID, 4-byte little-endian code-separator position, 48-byte SHRINCS public key | CHECKSHRINCS signature with optional sighash suffix |
+| `03` SHRINCS signature | 32-byte path ID, 4-byte little-endian code-separator position, 48-byte SHRINCS public key | SHRINCS tapscript signature with optional sighash suffix |
 | `04` P-521 signature | 32-byte path ID, 4-byte little-endian code-separator position, 66-byte packed66 P-521 public key | P-521 tapscript signature with optional sighash suffix |
 
 Use `ffffffff` for a script without an executed code separator. The verifier obtains the leaf version from the control byte and checks the path against the spent output. Other PSBT tools can round-trip these proprietary fields as opaque data. Tools need the format to contribute partial signatures or construct the witness. The on-chain witness and the PSBT final-witness field use their existing formats.

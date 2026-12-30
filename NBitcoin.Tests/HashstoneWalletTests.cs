@@ -37,7 +37,7 @@ namespace NBitcoin.Tests
 				Assert.True(policy.VerifySpend(parsed, coin));
 				Assert.Equal(witnessSizes, Enumerable.Range(0, parsed.Inputs[0].WitScript.PushCount)
 					.Select(i => parsed.Inputs[0].WitScript.GetUnsafePush(i).Length));
-				Assert.Equal(0xc1, parsed.Inputs[0].WitScript.GetUnsafePush(witnessSizes.Length - 1)[0]);
+				Assert.Equal(0xc3, parsed.Inputs[0].WitScript.GetUnsafePush(witnessSizes.Length - 1)[0]);
 				Assert.True(parsed.GetFee(new[] { coin }) >= rate.GetFee(parsed.GetVirtualSize()));
 				var changed = parsed.Clone();
 				changed.Outputs[0].Value += Money.Satoshis(1);

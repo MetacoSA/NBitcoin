@@ -48,6 +48,7 @@ namespace NBitcoin
 		public uint256? TapleafHash { get; }
 		/// <summary>The key version committed by a tapscript signature hash.</summary>
 		public byte KeyVersion { get; set; }
+		public bool TapscriptC2 { get; set; }
 		public uint CodeseparatorPosition { get; set; } = 0xffffffff;
 	}
 }
