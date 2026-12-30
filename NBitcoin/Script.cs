@@ -545,9 +545,14 @@ namespace NBitcoin
 		{
 			if (pushedData.Length == 0)
 				return this;
-			var standardOp = Op.GetPushOp(pushedData);
+			// Bitcoin Core deletes `CScript() << vchSig`: always a direct push of the bytes, never the
+			// minimal encoding (OP_1..OP_16, OP_1NEGATE) that Op.GetPushOp would produce.
+			var code = pushedData.Length < (int)OpcodeType.OP_PUSHDATA1 ? (OpcodeType)pushedData.Length
+				: pushedData.Length <= 0xFF ? OpcodeType.OP_PUSHDATA1
+				: pushedData.Length <= 0xFFFF ? OpcodeType.OP_PUSHDATA2
+				: OpcodeType.OP_PUSHDATA4;
 			return FindAndDelete(op =>
-							op.Code == standardOp.Code &&
+							op.Code == code &&
 							op.PushData != null && Utils.ArrayEqual(op.PushData, pushedData));
 		}
 		internal Script FindAndDelete(OpcodeType op)

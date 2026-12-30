@@ -133,6 +133,29 @@ namespace NBitcoin.Tests
 		}
 #endif
 
+		// Spends where NBitcoin disagreed with Bitcoin Core, found by differential fuzzing (diffuzz-btc).
+		// The expected results are Bitcoin Core's (libbitcoinconsensus 26.0); btcd agrees.
+		[Theory]
+		[Trait("UnitTest", "UnitTest")]
+		// OP_NOP1 stays a NOP; only OP_NOP2 is CHECKLOCKTIMEVERIFY.
+		[InlineData("010000000100000000000000000000000000000000000000000000000000000000000000000000000000ffffffff0000000000",
+			"0101b0", 0, ScriptVerify.CheckLockTimeVerify, true)]
+		// FindAndDelete removes the direct push of the signature (01 02), not OP_2: OP_2 must stay in the scriptCode.
+		[InlineData("0100000001c188aa82f268fcf08ba18950f263654a3ea6931dabc8bf3ed1d4d42aaed74cba000000004b0052483045022100940378576e069aca261a6b26fb38344e4497ca6751bb10905c76bb689f4222b002204833806b014c26fd801727b792b1260003c55710f87c5adbd7a9cb57446dbc9801ffffffff0101000000000000002321037c615d761e71d38903609bf4f46847266edc2fb37532047d747ba47eaae5ffe1ac00000000",
+			"5221037c615d761e71d38903609bf4f46847266edc2fb37532047d747ba47eaae5ffe12102edc823cd634f2c4033d94f5755207cb6b60c4b1f1f056ad7471c47de5f2e4d5052ae91", 0, ScriptVerify.DerSig, false)]
+		// Without DERSIG, the last byte is the hash type and is removed before parsing: a DER signature with no hash type byte fails.
+		[InlineData("0200000000010321dec84fd55589cb0fe35af0dbbce2e6c375efb7882fefb9c603d0be7c782bf60200000000ffffffffab8bbe2b74217af092d0088612718904321128cb9eaf396438067d83471b0e0f010000000001000000206e60f45a95746bc8c6fe2694148f105128064008c219ac10f08ad1d0ccf31301000000000000010001d3dd000000000000015102473045022100f0359c5f6dfb46651a311dbfe8d9e39f58cefbcea05ce1027c13bdc78da02fbe022069d7822d166d12d5d77b6821389cb783f949525adb70486f0f7e441380d4fb01232103db156837fe76dab8887ae80dd170c2da77ad301079939d343f1665bb35c0af6dac000000000000",
+			"00200c23750d2119935019c5698c0c8cb6fc1f6b9d84457f2bf0dd12a2832f0ae0ed", 211560, ScriptVerify.P2SH | ScriptVerify.Witness, false)]
+		// The same signature under CHECKSIG NOT: it must fail, so the spend is valid.
+		[InlineData("02000000000102d3ed816e6a1a8faa1ca4180ee36131f5ab402e4d3a3e28ca823060eb174a151601000000232200209b4098a3d9613af787834a7aa08de5995fea937bdc6d86e0ed5e40d7beb5fe9700004000742e901fa084810519eb691fcd854d67658488f98a4902ea4b47c541cbb2de500100000000ffffffff020ff500000000000000f27d0100000000001976a914d06e8e059546b6f812ef9fd064fe15bb666e964a88ac024730450220374bb943ab19a246befd96722e6f369dbd20fc006c12d616e785a62d591094e2022100b38d741a350a391b0409fc11b611d4b1bf00c39ddcd15522b5deac0188e11001242103db156837fe76dab8887ae80dd170c2da77ad301079939d343f1665bb35c0af6dac910000000000",
+			"a9143e869f919bffa678982e184b4a805afe3656673287", 781176, ScriptVerify.P2SH | ScriptVerify.Witness, true)]
+		public void ScriptVerificationMatchesBitcoinCore(string txHex, string spentScriptPubKey, long spentAmount, ScriptVerify flags, bool expected)
+		{
+			var tx = Transaction.Parse(txHex, Network.Main);
+			var spentOutput = new TxOut(Money.Satoshis(spentAmount), Script.FromHex(spentScriptPubKey));
+			Assert.Equal(expected, tx.Inputs.FindIndexedInput(0).VerifyScript(spentOutput, flags, out var error));
+		}
+
 		[Fact]
 		[Trait("UnitTest", "UnitTest")]
 		public void BIP65_tests()
