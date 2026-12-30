@@ -313,6 +313,7 @@ namespace NBitcoin.Tests
 			Assert.Empty(p.Inputs.SelectMany(o => o.Unknown));
 
 			var v0 = p.ToPSBTv0();
+			v0 = Assert.IsType<PSBT0>(PSBT.Load(v0.ToBytes(), Network.Main));
 			var v2 = v0.ToPSBTv2();
 			var expected = (PSBT2)p.Clone();
 			// Remove the fields that are not supported in PSBTv0.
