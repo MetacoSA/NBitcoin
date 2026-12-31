@@ -2057,7 +2057,10 @@ namespace NBitcoin
 			foreach (var inputCtx in ctx.GetInputSigningContexts())
 			{
 				if (ctx.Transaction is null)
+				{
 					inputCtx.Input.AssertSaneSignatures();
+					inputCtx.Input.AssertNonWitnessUtxoForSigning();
+				}
 				inputCtx.Input.CheckCompatibleSigHash(ctx.SigningOptions, inputCtx.Coin);
 				if (inputCtx.Coin.TxOut.ScriptPubKey.IsScriptType(ScriptType.Taproot)
 					&& !(ctx.SigningOptions.PrecomputedTransactionData is TaprootReadyPrecomputedTransactionData))

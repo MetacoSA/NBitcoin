@@ -2511,11 +2511,11 @@ namespace NBitcoin.Tests
 					.BuildPSBT(true, version);
 			var fullySigned = partiallySigned.Clone();
 			txBuilder = Network.CreateTransactionBuilder(0);
+			fullySigned.AddTransactions(fundingTx);
 			txBuilder
 				.AddKeys(keys[0])
 				.AddCoins(allCoins)
 				.SignPSBT(fullySigned);
-			fullySigned.AddTransactions(fundingTx);
 			fullySigned.Finalize();
 			tx = fullySigned.ExtractTransaction();
 			Assert.True(txBuilder.Verify(tx));
@@ -2536,9 +2536,9 @@ namespace NBitcoin.Tests
 				var sig = fullySigned.ForceExtractTransaction().Inputs.FindIndexedInput(coin.Outpoint).Sign(keys[0], coin);
 				txBuilder.AddKnownSignature(keys[0].PubKey, sig, coin.Outpoint);
 			}
+			fullySigned.AddTransactions(fundingTx);
 			txBuilder
 				.SignPSBT(fullySigned);
-			fullySigned.AddTransactions(fundingTx);
 			tx = fullySigned.Finalize().ExtractTransaction();
 			Assert.True(txBuilder.Verify(tx));
 

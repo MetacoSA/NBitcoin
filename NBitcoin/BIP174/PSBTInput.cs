@@ -519,6 +519,22 @@ namespace NBitcoin
 			return !s.IsScriptType(ScriptType.Witness);
 		}
 
+		internal void AssertNonWitnessUtxoForSigning()
+		{
+			List<PSBTError> errors = new List<PSBTError>();
+			if (non_witness_utxo is not null)
+			{
+				if (non_witness_utxo.GetHash() != PrevOut.Hash)
+					errors.Add(new PSBTError(Index, "non_witness_utxo does not match the transaction id referenced by the global transaction sign"));
+				else if (PrevOut.N >= non_witness_utxo.Outputs.Count)
+					errors.Add(new PSBTError(Index, "Global transaction referencing an out of bound output in non_witness_utxo"));
+			}
+			else if (IsNonWitnessUTXOMissing() is not false)
+				errors.Add(new PSBTError(Index, "A NonWitnessUtxo is required but hasn't been provided"));
+			if (errors.Count != 0)
+				throw new PSBTException(errors);
+		}
+
 		void CheckSignatures(List<PSBTError> errors)
 		{
 			foreach (var sig in PartialSigs.Values)
