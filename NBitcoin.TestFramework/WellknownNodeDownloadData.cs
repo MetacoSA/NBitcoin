@@ -1504,8 +1504,8 @@ namespace NBitcoin.Tests
 				},
 				Mac = new NodeOSDownloadData()
 				{
-					DownloadLink = "https://github.com/Groestlcoin/groestlcoin/releases/download/v{0}/groestlcoin-{0}-x86_64-apple-darwin11.tar.gz",
-					Archive = "groestlcoin-{0}-x86_64-apple-darwin11.tar.gz",
+					DownloadLink = "https://github.com/Groestlcoin/groestlcoin/releases/download/v{0}/groestlcoin-{0}-x86_64-apple-darwin14.tar.gz",
+					Archive = "groestlcoin-{0}-x86_64-apple-darwin14.tar.gz",
 					Executable = "groestlcoin-{0}/bin/groestlcoind",
 					Hash = "b3fe245752a445ce56cac265af7ed63906c7c1c8e2c932891369be72c290307d"
 				},
@@ -1867,6 +1867,90 @@ namespace NBitcoin.Tests
 					Archive = "groestlcoin-{0}-x86_64-apple-darwin.tar.gz",
 					Executable = "groestlcoin-{0}/bin/groestlcoind",
 					Hash = "d4389fce59bd751a38c22abe8d207ad8e16e754330540fbdafad92c8821bac1b"
+				},
+				UseSectionInConfigFile = true,
+				CreateWallet = true
+			};
+
+			public NodeDownloadData v30_2 = new NodeDownloadData()
+			{
+				Version = "30.2",
+				Windows = new NodeOSDownloadData()
+				{
+					DownloadLink = "https://github.com/Groestlcoin/groestlcoin/releases/download/v{0}/groestlcoin-{0}-win64-unsigned.zip",
+					Archive = "groestlcoin-{0}-win64-unsigned.zip",
+					Executable = "groestlcoin-{0}/bin/groestlcoind.exe",
+					Hash = "18832e8a78da6b4813bc4ac33990b050f7d2c625e164fee27c4d78ebbda4e06d"
+				},
+				Linux = new NodeOSDownloadData()
+				{
+					DownloadLink = "https://github.com/Groestlcoin/groestlcoin/releases/download/v{0}/groestlcoin-{0}-x86_64-linux-gnu.tar.gz",
+					Archive = "groestlcoin-{0}-x86_64-linux-gnu.tar.gz",
+					Executable = "groestlcoin-{0}/bin/groestlcoind",
+					Hash = "c9468275712edc055767378751d91bea9336f0cd24283858c6c142bf385d0395"
+				},
+				Mac = new NodeOSDownloadData()
+				{
+					DownloadLink = "https://github.com/Groestlcoin/groestlcoin/releases/download/v{0}/groestlcoin-{0}-x86_64-apple-darwin-unsigned.tar.gz",
+					Archive = "groestlcoin-{0}-x86_64-apple-darwin-unsigned.tar.gz",
+					Executable = "groestlcoin-{0}/bin/groestlcoind",
+					Hash = "ec5b05cbf1fcf0b2112c0c3427d375aa37f696cde88e987a3b0c15ebad239279"
+				},
+				UseSectionInConfigFile = true,
+				CreateWallet = true
+			};
+
+			public NodeDownloadData v31_0 = new NodeDownloadData()
+			{
+				Version = "31.0",
+				Windows = new NodeOSDownloadData()
+				{
+					DownloadLink = "https://github.com/Groestlcoin/groestlcoin/releases/download/v{0}/groestlcoin-{0}-win64-unsigned.zip",
+					Archive = "groestlcoin-{0}-win64-unsigned.zip",
+					Executable = "groestlcoin-{0}/bin/groestlcoind.exe",
+					Hash = "60a69630bdaed9b8f222e4aabd05e40e3f28d2c64488dcb2844189e00121dd8f"
+				},
+				Linux = new NodeOSDownloadData()
+				{
+					DownloadLink = "https://github.com/Groestlcoin/groestlcoin/releases/download/v{0}/groestlcoin-{0}-x86_64-linux-gnu.tar.gz",
+					Archive = "groestlcoin-{0}-x86_64-linux-gnu.tar.gz",
+					Executable = "groestlcoin-{0}/bin/groestlcoind",
+					Hash = "6f96ad11c7ebf67afda96d7ae299a0d2cb3c7366ed9f06dcf78536939d8b409a"
+				},
+				Mac = new NodeOSDownloadData()
+				{
+					DownloadLink = "https://github.com/Groestlcoin/groestlcoin/releases/download/v{0}/groestlcoin-{0}-x86_64-apple-darwin-unsigned.tar.gz",
+					Archive = "groestlcoin-{0}-x86_64-apple-darwin-unsigned.tar.gz",
+					Executable = "groestlcoin-{0}/bin/groestlcoind",
+					Hash = "3cafa93329c2792cce8bf9465d2d56477ee30016226fcc53c8380d30d8805853"
+				},
+				UseSectionInConfigFile = true,
+				CreateWallet = true
+			};
+
+			public NodeDownloadData v32_1 = new NodeDownloadData()
+			{
+				Version = "32.1",
+				Windows = new NodeOSDownloadData()
+				{
+					DownloadLink = "https://github.com/Groestlcoin/groestlcoin/releases/download/v{0}/groestlcoin-{0}-win64-unsigned.zip",
+					Archive = "groestlcoin-{0}-win64-unsigned.zip",
+					Executable = "groestlcoin-{0}/bin/groestlcoind.exe",
+					Hash = "3789853e4b389fe7b28bc4bbdb63d1dc137362d776b9a215c4f5215476e05e2c"
+				},
+				Linux = new NodeOSDownloadData()
+				{
+					DownloadLink = "https://github.com/Groestlcoin/groestlcoin/releases/download/v{0}/groestlcoin-{0}-x86_64-linux-gnu.tar.gz",
+					Archive = "groestlcoin-{0}-x86_64-linux-gnu.tar.gz",
+					Executable = "groestlcoin-{0}/bin/groestlcoind",
+					Hash = "5e3fab5010b102da8c76bbcb882dfc2282813c5757ad24b227fef7b75a60cab7"
+				},
+				Mac = new NodeOSDownloadData()
+				{
+					DownloadLink = "https://github.com/Groestlcoin/groestlcoin/releases/download/v{0}/groestlcoin-{0}-x86_64-apple-darwin-unsigned.tar.gz",
+					Archive = "groestlcoin-{0}-x86_64-apple-darwin-unsigned.tar.gz",
+					Executable = "groestlcoin-{0}/bin/groestlcoind",
+					Hash = "09a1e651e4167c8fa8d520aa60db61d5d4c778f1490a3931f872795b835d3d87"
 				},
 				UseSectionInConfigFile = true,
 				CreateWallet = true
