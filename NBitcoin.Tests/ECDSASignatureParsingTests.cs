@@ -8,6 +8,24 @@ namespace NBitcoin.Tests
 {
 	public class ECDSASignatureParsingTests
 	{
+		[Fact]
+		[Trait("UnitTest", "UnitTest")]
+		public void LaxDerCountsPaddingButExcludesTrailingData()
+		{
+			var bytes = Encoders.Hex.DecodeData("3081ff02010102020002dead01");
+			ECDSASignature.FromDER(bytes, out int bytesConsumed);
+			Assert.Equal(10, bytesConsumed);
+			Assert.Equal(SigHash.All, new TransactionSignature(bytes).SigHash);
+		}
+
+		[Fact]
+		[Trait("UnitTest", "UnitTest")]
+		public void TransactionSignatureRequiresSeparateHashType()
+		{
+			var der = Encoders.Hex.DecodeData("3006020101020101");
+			Assert.Throws<FormatException>(() => new TransactionSignature(der));
+		}
+
 #if !HAS_SPAN
 		[Fact]
 		[Trait("UnitTest", "UnitTest")]
