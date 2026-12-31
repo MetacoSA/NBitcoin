@@ -2296,8 +2296,7 @@ namespace NBitcoin
 			TransactionSignature scriptSig = null;
 			try
 			{
-				// As in Bitcoin Core, the hash type byte is removed before the signature is parsed.
-				scriptSig = new TransactionSignature(vchSig.Take(vchSig.Length - 1).ToArray(), (SigHash)vchSig[vchSig.Length - 1]);
+				scriptSig = new TransactionSignature(vchSig);
 			}
 			catch (Exception)
 			{

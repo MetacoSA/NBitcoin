@@ -76,7 +76,10 @@ namespace NBitcoin
 		}
 		public TransactionSignature(byte[] sigSigHash)
 		{
-			_Signature = ECDSASignature.FromDER(sigSigHash);
+			_Signature = ECDSASignature.FromDER(sigSigHash, out int bytesConsumed);
+			// Lax DER permits trailing data, but the final hash type byte must be separate.
+			if (bytesConsumed == sigSigHash.Length)
+				throw new FormatException("Missing signature hash type");
 			_SigHash = (SigHash)sigSigHash[sigSigHash.Length - 1];
 		}
 		public TransactionSignature(byte[] sig, SigHash sigHash)

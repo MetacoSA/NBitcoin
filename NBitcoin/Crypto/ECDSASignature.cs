@@ -26,11 +26,12 @@ namespace NBitcoin.Crypto
  *  violations present in the blockchain before that point.
  */
 #if HAS_SPAN
-		static bool ecdsa_signature_parse_der_lax(ReadOnlySpan<byte> input, out Secp256k1.SecpECDSASignature sig)
+		static bool ecdsa_signature_parse_der_lax(ReadOnlySpan<byte> input, out Secp256k1.SecpECDSASignature sig, out int bytesConsumed)
 #else
-		static bool ecdsa_signature_parse_der_lax(byte[] input, out BigInteger[] sig)
+		static bool ecdsa_signature_parse_der_lax(byte[] input, out BigInteger[] sig, out int bytesConsumed)
 #endif
 		{
+			bytesConsumed = 0;
 			int inputlen = input.Length;
 			int rpos, rlen, spos, slen;
 			int pos = 0;
@@ -161,6 +162,7 @@ namespace NBitcoin.Crypto
 				return false;
 			}
 			spos = pos;
+			bytesConsumed = spos + slen;
 
 			/* Ignore leading zeroes in R */
 			while (rlen > 0 && input[rpos] == 0)
@@ -336,9 +338,13 @@ namespace NBitcoin.Crypto
 			return result;
 		}
 
-		public ECDSASignature(ReadOnlySpan<byte> derSig)
+		public ECDSASignature(ReadOnlySpan<byte> derSig) : this(derSig, out _)
 		{
-			if (ecdsa_signature_parse_der_lax(derSig, out var sig) && sig is Secp256k1.SecpECDSASignature)
+		}
+
+		private ECDSASignature(ReadOnlySpan<byte> derSig, out int bytesConsumed)
+		{
+			if (ecdsa_signature_parse_der_lax(derSig, out var sig, out bytesConsumed) && sig is Secp256k1.SecpECDSASignature)
 			{
 				(r, s) = sig;
 				return;
@@ -358,9 +364,13 @@ namespace NBitcoin.Crypto
 			return tmp.ToArray();
 		}
 #else
-		public ECDSASignature(byte[] derSig)
+		public ECDSASignature(byte[] derSig) : this(derSig, out _)
 		{
-			if (derSig != null && ecdsa_signature_parse_der_lax(derSig, out var sig))
+		}
+
+		private ECDSASignature(byte[] derSig, out int bytesConsumed)
+		{
+			if (derSig != null && ecdsa_signature_parse_der_lax(derSig, out var sig, out bytesConsumed))
 			{
 				_R = sig[0];
 				_S = sig[1];
@@ -455,7 +465,13 @@ namespace NBitcoin.Crypto
 		const string InvalidDERSignature = "Invalid DER signature";
 		public static ECDSASignature FromDER(byte[] sig)
 		{
-			return new ECDSASignature(sig);
+			return FromDER(sig, out _);
+		}
+
+		/// <summary>Reports the bytes read through the S integer, excluding any trailing data.</summary>
+		public static ECDSASignature FromDER(byte[] sig, out int bytesConsumed)
+		{
+			return new ECDSASignature(sig, out bytesConsumed);
 		}
 
 #if HAS_SPAN
@@ -488,7 +504,7 @@ namespace NBitcoin.Crypto
 		}
 		public static bool IsValidDER(ReadOnlySpan<byte> bytes)
 		{
-			return ecdsa_signature_parse_der_lax(bytes, out _);
+			return ecdsa_signature_parse_der_lax(bytes, out _, out _);
 		}
 		public static bool IsValidDER(byte[] bytes)
 		{
