@@ -34,7 +34,10 @@ namespace NBitcoin
 			string name = SignetSettings.DEFAULT_SIGNET_NAME,
 			string challenge = SignetSettings.DEFAULT_SIGNET_CHALLENGE,
 			string genesisBlock = SignetSettings.DEFAULT_SIGNET_GENESIS_BLOCK,
-			string[] networkSeeds = null)
+			string[] networkSeeds = null,
+			TimeSpan? targetSpacing = null,
+			DNSSeedData[] dnsSeeds = null,
+			bool registerDefaultCookiePath = true)
 		{
 			networkSeeds ??= SignetSettings.DEFAULT_SIGNET_NETWORK_SEEDS;
 			NetworkBuilder builder = new NetworkBuilder();
@@ -50,7 +53,7 @@ namespace NBitcoin
 					PowLimit = new Target(
 						new uint256("00000377ae000000000000000000000000000000000000000000000000000000")),
 					PowTargetTimespan = TimeSpan.FromSeconds(14 * 24 * 60 * 60),
-					PowTargetSpacing = TimeSpan.FromSeconds(10 * 60),
+					PowTargetSpacing = targetSpacing ?? TimeSpan.FromSeconds(10 * 60),
 					PowAllowMinDifficultyBlocks = false,
 					PowNoRetargeting = false,
 					RuleChangeActivationThreshold = 1916,
@@ -84,6 +87,9 @@ namespace NBitcoin
 				});
 			}
 
+			if (dnsSeeds != null)
+				builder.AddDNSSeeds(dnsSeeds);
+
 			if (networkSeeds != null)
 			{
 				builder.AddSeeds(networkSeeds.Select(o => new Protocol.NetworkAddress(System.Net.IPAddress.Parse(o))));
@@ -95,7 +101,7 @@ namespace NBitcoin
 
 			var network = builder.BuildAndRegister();
 
-			var data = Network.GetDefaultDataFolder("bitcoin");
+			var data = registerDefaultCookiePath ? Network.GetDefaultDataFolder("bitcoin") : null;
 			if (data != null)
 			{
 				var signetCookie = Path.Combine(data, name, ".cookie");
@@ -120,6 +126,8 @@ namespace NBitcoin
 		public Network InitCustomSignet(SignetSettings? settings = null)
 		{
 			var s = settings ?? SignetSettings.Default;
+			if (string.Equals(s.Name, ShrincsnetSettings.Name, StringComparison.OrdinalIgnoreCase))
+				throw new ArgumentException("Use Bitcoin.Instance.Shrincsnet for this reserved network name.", nameof(settings));
 
 			if (_Networks.TryGetValue(new ChainName(string.IsNullOrWhiteSpace(s.Name) ? SignetSettings.DEFAULT_SIGNET_NAME : s.Name), out var network))
 				return network;

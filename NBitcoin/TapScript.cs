@@ -13,6 +13,7 @@ namespace NBitcoin
 	public enum TapLeafVersion : byte
 	{
 		C0 = 0xC0,
+		C2 = 0xC2,
 	}
 	public class TapScript
 	{
