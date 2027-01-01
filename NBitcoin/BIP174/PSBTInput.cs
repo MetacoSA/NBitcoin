@@ -52,7 +52,7 @@ namespace NBitcoin
 			foreach (var kv in map.RemoveAll<byte[]>(PSBTConstants.PSBT_IN_PARTIAL_SIG))
 			{
 				var pkbytes = kv.Key.Skip(1).ToArray();
-				if (pkbytes.Length == 33)
+				if (pkbytes.Length is 33 or 65)
 				{
 					var pubkey = new PubKey(pkbytes);
 					if (partial_sigs.ContainsKey(pubkey))
@@ -120,7 +120,12 @@ namespace NBitcoin
 			if (map.TryRemove<byte[]>(PSBTConstants.PSBT_IN_SCRIPTSIG, out b))
 				FinalScriptSig = Script.FromBytesUnsafe(b);
 			if (map.TryRemove<byte[]>(PSBTConstants.PSBT_IN_SCRIPTWITNESS, out b))
-				FinalScriptWitness = new WitScript(b);
+			{
+				var stream = new BitcoinStream(b);
+				FinalScriptWitness = WitScript.Load(stream);
+				if (stream.Inner.Position != stream.Inner.Length)
+					throw new FormatException("Unexpected trailing bytes in PSBT_IN_FINAL_SCRIPTWITNESS");
+			}
 			unknown = map;
 		}
 
@@ -387,9 +392,11 @@ namespace NBitcoin
 			this.witness_script = null;
 			this.partial_sigs.Clear();
 			this.hd_keypaths.Clear();
+			this.hd_taprootkeypaths.Clear();
 			this.sighash_type = null;
 			this.TaprootKeySignature = null;
 			this.TaprootInternalKey = null;
+			this.TaprootMerkleRoot = null;
 		}
 
 		internal Script? GetRedeemScript()

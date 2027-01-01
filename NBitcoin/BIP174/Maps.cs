@@ -173,6 +173,13 @@ public class Map : System.Collections.Generic.SortedDictionary<byte[], byte[]>
 
 		if (!this.TryRemove<byte[]>(key, out byte[]? bytes))
 			return false;
+		if (typeof(T) == typeof(byte))
+		{
+			if (bytes.Length != 1)
+				throw new FormatException("Expected a single byte for PSBT field");
+			value = (T)(object)bytes[0];
+			return true;
+		}
 		var stream = new BitcoinStream(bytes);
 
 		if (typeof(T) == typeof(int))
@@ -185,11 +192,6 @@ public class Map : System.Collections.Generic.SortedDictionary<byte[], byte[]>
 		{
 			uint v = 0;
 			stream.ReadWrite(ref v);
-			val = v;
-		}
-		else if (typeof(T) == typeof(byte))
-		{
-			byte v = bytes[0];
 			val = v;
 		}
 		else if (typeof(T) == typeof(VarInt))
@@ -210,6 +212,8 @@ public class Map : System.Collections.Generic.SortedDictionary<byte[], byte[]>
 			stream.ReadWrite(ref v);
 			val = v;
 		}
+		if (stream.Inner.Position != stream.Inner.Length)
+			throw new FormatException("Unexpected trailing bytes in PSBT field");
 		value = (T?)val;
 		return value is not null;
 	}
