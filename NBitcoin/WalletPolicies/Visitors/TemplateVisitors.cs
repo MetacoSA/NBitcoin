@@ -7,16 +7,33 @@ namespace NBitcoin.WalletPolicies.Visitors;
 
 internal class ExtractTemplateVisitor : MiniscriptRewriterVisitor
 {
-	int index = 0;
+	readonly Dictionary<string, int> indexes = new();
 	public List<HDKeyNode> HDKeys { get; } = new();
 	public override MiniscriptNode Visit(MiniscriptNode node)
 	{
 		if (node is MultipathNode { Target: HDKeyNode { } hdKey } mpi)
 		{
-			HDKeys.Add(hdKey);
-			var target = new Parameter("@" + index++, new ParameterRequirement.HDKey());
+			// BIP388 key information vector has no duplicates, a repeated key reuses its placeholder.
+			var id = hdKey.ToString();
+			if (!indexes.TryGetValue(id, out var index))
+			{
+				index = HDKeys.Count;
+				indexes.Add(id, index);
+				HDKeys.Add(hdKey);
+			}
+			var target = new Parameter("@" + index, new ParameterRequirement.HDKey());
 			return mpi with { Target = target };
 		}
+		return base.Visit(node);
+	}
+}
+internal class MultipathUsageVisitor : MiniscriptRewriterVisitor
+{
+	public List<(string Placeholder, int DepositIndex, int ChangeIndex)> Usages { get; } = new();
+	public override MiniscriptNode Visit(MiniscriptNode node)
+	{
+		if (node is MultipathNode { Target: Parameter { } p } mpi)
+			Usages.Add((p.Name, mpi.DepositIndex, mpi.ChangeIndex));
 		return base.Visit(node);
 	}
 }

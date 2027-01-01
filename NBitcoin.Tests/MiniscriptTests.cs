@@ -1024,6 +1024,41 @@ namespace NBitcoin.Tests
 		{
 			Assert.False(MultipathNode.TryParse(str, Network.Main, out _));
 		}
+
+		[Fact]
+		public void WalletPolicyReusesPlaceholderOfRepeatedKey()
+		{
+			var key = "[d34db33f/44'/0'/0']xpub6ERApfZwUNrhLCkDtcHTcxd75RbzS1ed54G1LkBUHQVHQKqhMkhgbmJbZRkrgZw4koxb5JaHWkY4ALHY2grBGRjaDMzQLcgJvLJuZZvRcEL";
+			var other = "[00000001/48'/0'/0'/2']xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8";
+
+			// The same key on disjoint derivations is a single placeholder.
+			var str = $"wsh(or_d(pk({key}/<0;1>/*),pk({key}/<2;3>/*)))";
+			var policy = WalletPolicy.Parse(str, Network.Main);
+			Assert.Equal("wsh(or_d(pk(@0/<0;1>/*),pk(@0/<2;3>/*)))", policy.DescriptorTemplate.ToString());
+			Assert.Single(policy.KeyInformationVector);
+			Assert.Equal(str, policy.ToString());
+			Assert.Equal(str, policy.DescriptorTemplate.ReplaceKeyPlaceholdersByHDKeys(policy.KeyInformationVector).ToString());
+
+			// The same key twice on the same derivation, or on overlapping ones, is not allowed.
+			foreach (var bad in new[]
+			{
+				$"wsh(multi(2,{key}/<0;1>/*,{key}/<0;1>/*))",
+				$"wsh(or_d(pk({key}/<0;1>/*),pk({key}/<1;2>/*)))"
+			})
+			{
+				Assert.False(WalletPolicy.TryParse(bad, Network.Main, out _));
+				Assert.Throws<ArgumentException>(() => WalletPolicy.Parse(bad, Network.Main));
+			}
+
+			// The same extended key under another origin is still the same key.
+			var sameKeyOtherOrigin = key.Replace("[d34db33f/44'/0'/0']", "[aaaaaaaa/1'/2'/3']");
+			Assert.False(WalletPolicy.TryParse($"wsh(multi(2,{key}/<0;1>/*,{sameKeyOtherOrigin}/<0;1>/*))", Network.Main, out _));
+
+			// Distinct keys are unaffected.
+			policy = WalletPolicy.Parse($"wsh(multi(2,{key}/<0;1>/*,{other}/<0;1>/*))", Network.Main);
+			Assert.Equal("wsh(multi(2,@0/<0;1>/*,@1/<0;1>/*))", policy.DescriptorTemplate.ToString());
+			Assert.Equal(2, policy.KeyInformationVector.Length);
+		}
 	}
 }
 #endif
