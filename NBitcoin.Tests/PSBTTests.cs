@@ -13,6 +13,7 @@ namespace NBitcoin.Tests
 {
 	public class PSBTTests
 	{
+		private const string TaprootKeyHex = "6bf657f19f5917eb6197ae123caf435611a1d35ba23a2d3394e579208d0f18d4";
 		private readonly ITestOutputHelper Output;
 
 		private static JObject testdata { get; }
@@ -86,14 +87,16 @@ namespace NBitcoin.Tests
 			tx.Outputs.Add(Money.Zero, Script.Empty);
 			var psbt = PSBT.FromTransaction(tx, Network.Main);
 			var other = psbt.Clone();
-			var key = new Key().PubKey.TaprootInternalKey;
+			var keyBytes = Encoders.Hex.DecodeData(TaprootKeyHex);
+			var internalKey = new TaprootInternalPubKey(keyBytes);
+			var key = new TaprootPubKey(keyBytes);
 			var path = new TaprootKeyPath(RootedKeyPath.Parse("12345678/0"));
-			other.Outputs[0].TaprootInternalKey = key;
-			other.Outputs[0].HDTaprootKeyPaths.Add(key.AsTaprootPubKey(), path);
+			other.Outputs[0].TaprootInternalKey = internalKey;
+			other.Outputs[0].HDTaprootKeyPaths.Add(key, path);
 
 			psbt.Combine(other);
-			Assert.Equal(key, psbt.Outputs[0].TaprootInternalKey);
-			Assert.Equal(path, psbt.Outputs[0].HDTaprootKeyPaths[key.AsTaprootPubKey()]);
+			Assert.Equal(internalKey, psbt.Outputs[0].TaprootInternalKey);
+			Assert.Equal(path, psbt.Outputs[0].HDTaprootKeyPaths[key]);
 		}
 
 		[Fact]
@@ -103,8 +106,8 @@ namespace NBitcoin.Tests
 			var tx = Network.Main.CreateTransaction();
 			tx.Inputs.Add(OutPoint.Zero);
 			var input = PSBT.FromTransaction(tx, Network.Main).Inputs[0];
-			var key = new Key().PubKey.TaprootInternalKey;
-			input.HDTaprootKeyPaths.Add(key.AsTaprootPubKey(), new TaprootKeyPath(RootedKeyPath.Parse("12345678/0")));
+			var key = new TaprootPubKey(Encoders.Hex.DecodeData(TaprootKeyHex));
+			input.HDTaprootKeyPaths.Add(key, new TaprootKeyPath(RootedKeyPath.Parse("12345678/0")));
 			input.TaprootMerkleRoot = uint256.One;
 			input.FinalScriptWitness = WitScript.Empty;
 			input.ClearForFinalize();
@@ -201,7 +204,7 @@ namespace NBitcoin.Tests
 			transaction.Inputs.Add(OutPoint.Zero);
 			transaction.Outputs.Add(Money.Zero, Script.Empty);
 			var psbt = PSBT.FromTransaction(transaction, Network.Main);
-			var pubkey = Encoders.Hex.DecodeData("6bf657f19f5917eb6197ae123caf435611a1d35ba23a2d3394e579208d0f18d4");
+			var pubkey = Encoders.Hex.DecodeData(TaprootKeyHex);
 			psbt.Outputs[0].Unknown.Add([PSBTConstants.PSBT_OUT_TAP_BIP32_DERIVATION, .. pubkey], value);
 
 			Assert.Throws<FormatException>(() => PSBT.Load(psbt.ToBytes(), Network.Main));
