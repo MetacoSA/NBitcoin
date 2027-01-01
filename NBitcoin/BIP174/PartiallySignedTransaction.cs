@@ -216,8 +216,7 @@ namespace NBitcoin
 
 		private static PSBT Load(Maps maps, Network network)
 		{
-			if (maps.Global.TryRemove<int>(PSBTConstants.PSBT_GLOBAL_VERSION, out var psbtVersion) && psbtVersion == 0)
-				throw new FormatException("PSBTv0 should not include PSBT_GLOBAL_VERSION");
+			maps.Global.TryRemove<int>(PSBTConstants.PSBT_GLOBAL_VERSION, out var psbtVersion);
 			return psbtVersion switch
 			{
 				0 => new PSBT0(maps, network),
@@ -1321,7 +1320,7 @@ namespace NBitcoin
 			foreach (var b in PSBT2Constants.PSBT_V0_GLOBAL_EXCLUSIONSET)
 				maps[i].Remove([b]);
 			maps[i].Remove([PSBTConstants.PSBT_GLOBAL_VERSION]);
-			maps[i].Add(PSBTConstants.PSBT_GLOBAL_UNSIGNED_TX, global.ToBytes());
+			maps[i].Add(PSBTConstants.PSBT_GLOBAL_UNSIGNED_TX, PSBT0.SerializeUnsignedTransaction(global));
 			i++;
 			for (int o = 0; o < this.Inputs.Count; o++)
 			{

@@ -83,6 +83,10 @@ namespace NBitcoin
 			foreach (var keyPath in other.hd_keypaths)
 				hd_keypaths.TryAdd(keyPath.Key, keyPath.Value);
 
+			TaprootInternalKey ??= other.TaprootInternalKey;
+			foreach (var keyPath in other.HDTaprootKeyPaths)
+				HDTaprootKeyPaths.TryAdd(keyPath.Key, keyPath.Value);
+
 			foreach (var uk in other.Unknown)
 				unknown.TryAdd(uk.Key, uk.Value);
 		}

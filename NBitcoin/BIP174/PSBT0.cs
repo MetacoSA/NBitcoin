@@ -30,7 +30,7 @@ public class PSBT0 : PSBT
 		var global = maps.NewMap();
 		var noSigTx = transaction.Clone();
 		noSigTx.RemoveSignatures();
-		global.Add([PSBTConstants.PSBT_GLOBAL_UNSIGNED_TX], noSigTx.ToBytes());
+		global.Add([PSBTConstants.PSBT_GLOBAL_UNSIGNED_TX], SerializeUnsignedTransaction(noSigTx));
 		foreach (var input in transaction.Inputs)
 		{
 			maps.NewMap();
@@ -82,7 +82,13 @@ public class PSBT0 : PSBT
 	{
 		if (!maps.Global.TryRemove<byte[]>(PSBTConstants.PSBT_GLOBAL_UNSIGNED_TX, out var txBytes))
 			throw new FormatException("Invalid PSBT. No global TX");
-		tx = Transaction.Load(txBytes, network);
+		// BIP 174 uses legacy encoding even when the unsigned transaction
+		// has zero inputs. The next byte is the output count, not witness flags.
+		tx = network.CreateTransaction();
+		var stream = new BitcoinStream(txBytes, GetConsensusFactory()) { TransactionOptions = TransactionOptions.None };
+		tx.ReadWrite(stream);
+		if (stream.Inner.Position != stream.Inner.Length)
+			throw new FormatException("Unexpected trailing bytes in PSBT_GLOBAL_UNSIGNED_TX");
 		if (tx.Outputs.Any(o => !IsValidMoney(o.Value)))
 			throw new FormatException("PSBT v0 output amount is out of range");
 		tx.PrecomputeHash(true, true);
@@ -111,7 +117,19 @@ public class PSBT0 : PSBT
 	internal override void FillMap(Map map)
 	{
 		base.FillMap(map);
-		map.Add([PSBTConstants.PSBT_GLOBAL_UNSIGNED_TX], this.GetGlobalTransaction(true).ToBytes());
+		map.Add([PSBTConstants.PSBT_GLOBAL_UNSIGNED_TX], SerializeUnsignedTransaction(tx));
+	}
+
+	internal static byte[] SerializeUnsignedTransaction(Transaction transaction)
+	{
+		using var buffer = new MemoryStream();
+		transaction.ReadWrite(new BitcoinStream(buffer, true)
+		{
+			ConsensusFactory = transaction.GetConsensusFactory(),
+			TransactionOptions = TransactionOptions.None,
+			AllowNoInputs = true
+		});
+		return buffer.ToArrayEfficient();
 	}
 
 	readonly Transaction tx;

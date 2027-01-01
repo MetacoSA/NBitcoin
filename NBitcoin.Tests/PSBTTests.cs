@@ -3,6 +3,7 @@ using Newtonsoft.Json.Linq;
 using System.IO;
 using System;
 using NBitcoin.DataEncoders;
+using NBitcoin.Protocol;
 using System.Collections.Generic;
 using System.Linq;
 using static NBitcoin.Tests.Comparer;
@@ -36,6 +37,148 @@ namespace NBitcoin.Tests
 			{
 				Assert.Throws<FormatException>(() => PSBT.Parse(i, Network.Main));
 			}
+		}
+
+		[Fact]
+		[Trait("UnitTest", "UnitTest")]
+		public static void AcceptsExplicitVersionZero()
+		{
+			var tx = Network.Main.CreateTransaction();
+			tx.Inputs.Add(OutPoint.Zero);
+			var psbt = PSBT.FromTransaction(tx, Network.Main);
+			psbt.Unknown.Add([PSBTConstants.PSBT_GLOBAL_VERSION], new byte[4]);
+			Assert.Equal(PSBTVersion.PSBTv0, PSBT.Load(psbt.ToBytes(), Network.Main).Version);
+		}
+
+		[Theory]
+		[InlineData(0)]
+		[InlineData(2)]
+		[Trait("UnitTest", "UnitTest")]
+		public static void RoundTripsUnsignedTransactionWithoutInputs(int outputCount)
+		{
+			var tx = Network.Main.CreateTransaction();
+			for (int i = 0; i < outputCount; i++)
+				tx.Outputs.Add(Money.Zero, Script.Empty);
+			var bytes = PSBT.FromTransaction(tx, Network.Main).ToBytes();
+			var parsed = PSBT.Load(bytes, Network.Main);
+			Assert.Empty(parsed.Inputs);
+			Assert.Equal(outputCount, parsed.Outputs.Count);
+			Assert.Equal(bytes, parsed.ToBytes());
+		}
+
+		[Fact]
+		[Trait("UnitTest", "UnitTest")]
+		public static void RejectsTrailingBytesInUnsignedTransaction()
+		{
+			var tx = Network.Main.CreateTransaction();
+			tx.Inputs.Add(OutPoint.Zero);
+			var global = new Map();
+			global.Add([PSBTConstants.PSBT_GLOBAL_UNSIGNED_TX], [.. tx.ToBytes(), 0]);
+			Assert.Throws<FormatException>(() => PSBT.Load(SerializeMaps(global, new Map()), Network.Main));
+		}
+
+		[Fact]
+		[Trait("UnitTest", "UnitTest")]
+		public static void CombineKeepsTaprootOutputMetadata()
+		{
+			var tx = Network.Main.CreateTransaction();
+			tx.Inputs.Add(OutPoint.Zero);
+			tx.Outputs.Add(Money.Zero, Script.Empty);
+			var psbt = PSBT.FromTransaction(tx, Network.Main);
+			var other = psbt.Clone();
+			var key = new Key().PubKey.TaprootInternalKey;
+			var path = new TaprootKeyPath(RootedKeyPath.Parse("12345678/0"));
+			other.Outputs[0].TaprootInternalKey = key;
+			other.Outputs[0].HDTaprootKeyPaths.Add(key.AsTaprootPubKey(), path);
+
+			psbt.Combine(other);
+			Assert.Equal(key, psbt.Outputs[0].TaprootInternalKey);
+			Assert.Equal(path, psbt.Outputs[0].HDTaprootKeyPaths[key.AsTaprootPubKey()]);
+		}
+
+		[Fact]
+		[Trait("UnitTest", "UnitTest")]
+		public static void FinalizedInputDropsTaprootDerivationAndMerkleRoot()
+		{
+			var tx = Network.Main.CreateTransaction();
+			tx.Inputs.Add(OutPoint.Zero);
+			var input = PSBT.FromTransaction(tx, Network.Main).Inputs[0];
+			var key = new Key().PubKey.TaprootInternalKey;
+			input.HDTaprootKeyPaths.Add(key.AsTaprootPubKey(), new TaprootKeyPath(RootedKeyPath.Parse("12345678/0")));
+			input.TaprootMerkleRoot = uint256.One;
+			input.FinalScriptWitness = WitScript.Empty;
+			input.ClearForFinalize();
+			Assert.Empty(input.HDTaprootKeyPaths);
+			Assert.Null(input.TaprootMerkleRoot);
+		}
+
+		[Fact]
+		[Trait("UnitTest", "UnitTest")]
+		public static void RoundTripsPartialSignatureWithUncompressedKey()
+		{
+			var tx = Network.Main.CreateTransaction();
+			tx.Inputs.Add(OutPoint.Zero);
+			var psbt = PSBT.FromTransaction(tx, Network.Main);
+			var pubKey = new Key().PubKey.Decompress();
+			psbt.Inputs[0].PartialSigs.Add(pubKey, TransactionSignature.Empty);
+			var parsed = PSBT.Load(psbt.ToBytes(), Network.Main);
+			Assert.Equal(pubKey.ToBytes(), Assert.Single(parsed.Inputs[0].PartialSigs).Key.ToBytes());
+		}
+
+		[Fact]
+		[Trait("UnitTest", "UnitTest")]
+		public static void RejectsTrailingBytesInFinalWitness()
+		{
+			var tx = Network.Main.CreateTransaction();
+			tx.Inputs.Add(OutPoint.Zero);
+			var psbt = PSBT.FromTransaction(tx, Network.Main);
+			psbt.Inputs[0].Unknown.Add([PSBTConstants.PSBT_IN_SCRIPTWITNESS], [0, 0]);
+			Assert.Throws<FormatException>(() => PSBT.Load(psbt.ToBytes(), Network.Main));
+		}
+
+		[Theory]
+		[InlineData(PSBTConstants.PSBT_GLOBAL_VERSION, "0200000000")]
+		[InlineData(0x06, "")] // Empty modifiable flags
+		[InlineData(0x06, "0000")] // Two bytes of flags
+		[InlineData(0x04, "0000")] // Input count with trailing byte
+		[Trait("UnitTest", "UnitTest")]
+		public static void RejectsIncorrectlySizedGlobalFields(byte key, string value)
+		{
+			var global = EmptyPSBTv2Globals();
+			global[[key]] = Encoders.Hex.DecodeData(value);
+			Assert.Throws<FormatException>(() => PSBT.Load(SerializeMaps(global), Network.Main));
+		}
+
+		private static byte[] SerializeMaps(params Map[] maps)
+		{
+			using var stream = new MemoryStream();
+			stream.Write(Encoders.Hex.DecodeData("70736274ff"), 0, 5);
+			foreach (var map in maps)
+			{
+				map.ToBytes(stream);
+				stream.WriteByte(PSBTConstants.PSBT_SEPARATOR);
+			}
+			return stream.ToArray();
+		}
+
+		private static Map EmptyPSBTv2Globals()
+		{
+			var global = new Map();
+			global.Add(PSBTConstants.PSBT_GLOBAL_VERSION, 2);
+			global.Add(0x02, 2); // Transaction version
+			global.Add(0x04, new VarInt(0)); // Input count
+			global.Add(0x05, new VarInt(0)); // Output count
+			return global;
+		}
+
+		[Fact]
+		[Trait("UnitTest", "UnitTest")]
+		public static void RejectsMissingAndExtraPSBTv2Maps()
+		{
+			var global = EmptyPSBTv2Globals();
+			Assert.Throws<FormatException>(() => PSBT.Load(SerializeMaps(global, new Map()), Network.Main));
+			global[[0x04]] = [1];
+			Assert.Throws<FormatException>(() => PSBT.Load(SerializeMaps(global), Network.Main));
 		}
 
 		[Fact]

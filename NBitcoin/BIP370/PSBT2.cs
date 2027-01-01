@@ -59,6 +59,9 @@ public class PSBT2 : PSBT
 		if (!globalMap.TryRemove<VarInt>(PSBT2Constants.PSBT_GLOBAL_OUTPUT_COUNT, out var outputCount))
 			throw new FormatException("PSBT v2 must contain PSBT_GLOBAL_OUTPUT_COUNT");
 
+		var remainingMaps = (ulong)(maps.Count - 1);
+		if (inputCount.ToLong() > remainingMaps || outputCount.ToLong() != remainingMaps - inputCount.ToLong())
+			throw new FormatException("PSBT v2 map count does not match the declared input and output counts");
 		Unknown = globalMap;
 
 		var mapIndex = 1UL;
