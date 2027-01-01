@@ -1320,6 +1320,7 @@ namespace NBitcoin
 			int i = 0;
 			foreach (var b in PSBT2Constants.PSBT_V0_GLOBAL_EXCLUSIONSET)
 				maps[i].Remove([b]);
+			maps[i].Remove([PSBTConstants.PSBT_GLOBAL_VERSION]);
 			maps[i].Add(PSBTConstants.PSBT_GLOBAL_UNSIGNED_TX, global.ToBytes());
 			i++;
 			for (int o = 0; o < this.Inputs.Count; o++)
