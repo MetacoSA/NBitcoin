@@ -160,6 +160,74 @@ namespace NBitcoin.Tests
 			}
 		}
 
+		[Theory]
+		[InlineData(PSBTVersion.PSBTv0)]
+		[InlineData(PSBTVersion.PSBTv2)]
+		public void LegacySigningRequiresMatchingNonWitnessUtxo(PSBTVersion version)
+		{
+			using var key = new Key();
+			var builder = Network.Main.CreateTransactionBuilder().AddKeys(key);
+
+			var missing = CreatePSBT(key, key.PubKey.Hash.ScriptPubKey, version);
+			missing.Inputs[0].WitnessUtxo = missing.Inputs[0].NonWitnessUtxo.Outputs[0];
+			missing.Inputs[0].NonWitnessUtxo = null;
+			Assert.True(missing.Inputs[0].IsNonWitnessUTXOMissing());
+			Assert.Throws<PSBTException>(() => builder.SignPSBT(missing));
+			Assert.Throws<PSBTException>(() => builder.SignPSBTInput(missing.Inputs[0]));
+			Assert.Empty(missing.Inputs[0].PartialSigs);
+
+			var matching = CreatePSBT(key, key.PubKey.Hash.ScriptPubKey, version);
+			builder.SignPSBT(matching);
+			Assert.NotEmpty(matching.Inputs[0].PartialSigs);
+
+			var matchingInput = CreatePSBT(key, key.PubKey.Hash.ScriptPubKey, version);
+			builder.SignPSBTInput(matchingInput.Inputs[0]);
+			Assert.NotEmpty(matchingInput.Inputs[0].PartialSigs);
+
+			var mismatched = CreatePSBT(key, key.PubKey.Hash.ScriptPubKey, version);
+			var funding = mismatched.Inputs[0].NonWitnessUtxo;
+			var other = Network.Main.CreateTransaction();
+			other.Inputs.Add(OutPoint.Zero);
+			other.Outputs.Add(funding.Outputs[0].Value, funding.Outputs[0].ScriptPubKey);
+			other.Outputs.Add(Money.Coins(0.1m), Script.Empty);
+			mismatched.Inputs[0].WitnessUtxo = funding.Outputs[0];
+			mismatched.Inputs[0].NonWitnessUtxo = other;
+			builder.SignPSBT(mismatched);
+			builder.SignPSBTInput(mismatched.Inputs[0]);
+			Assert.Empty(mismatched.Inputs[0].PartialSigs);
+
+			var builderCoin = CreatePSBT(key, key.PubKey.Hash.ScriptPubKey, version);
+			var builderCoinFunding = builderCoin.Inputs[0].NonWitnessUtxo;
+			builderCoin.Inputs[0].WitnessUtxo = builderCoinFunding.Outputs[0];
+			builderCoin.Inputs[0].NonWitnessUtxo = other;
+			var builderWithCoin = Network.Main.CreateTransactionBuilder()
+				.AddKeys(key)
+				.AddCoins(new Coin(builderCoinFunding, 0));
+			Assert.Throws<PSBTException>(() => builderWithCoin.SignPSBT(builderCoin));
+			Assert.Empty(builderCoin.Inputs[0].PartialSigs);
+		}
+
+		[Theory]
+		[InlineData(PSBTVersion.PSBTv0)]
+		[InlineData(PSBTVersion.PSBTv2)]
+		public void SegwitSigningStillWorksWithWitnessUtxoOnly(PSBTVersion version)
+		{
+			using var key = new Key();
+			var builder = Network.Main.CreateTransactionBuilder().AddKeys(key);
+			foreach (var wrapped in new[] { false, true })
+			{
+				var redeem = key.PubKey.WitHash.ScriptPubKey;
+				var psbt = CreatePSBT(key, wrapped ? redeem.Hash.ScriptPubKey : redeem, version);
+				if (wrapped)
+					psbt.Inputs[0].RedeemScript = redeem;
+				psbt.Inputs[0].WitnessUtxo = psbt.Inputs[0].NonWitnessUtxo.Outputs[0];
+				psbt.Inputs[0].NonWitnessUtxo = null;
+				Assert.False(psbt.Inputs[0].IsNonWitnessUTXOMissing());
+				builder.SignPSBT(psbt);
+				Assert.NotEmpty(psbt.Inputs[0].PartialSigs);
+			}
+		}
+
 		[Fact]
 		public void UnknownP2shRedeemCannotAuthenticateFees()
 		{
