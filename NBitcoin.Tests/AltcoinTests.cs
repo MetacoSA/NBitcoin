@@ -814,6 +814,66 @@ namespace NBitcoin.Tests
 
 		[Fact]
 		[Trait("UnitTest", "UnitTest")]
+		public void BitVaultHasCorrectGenesisBlocks()
+		{
+			// Mainnet hash and merkle root asserted in bitvault-node src/kernel/chainparams.cpp;
+			// the regtest block matches getblock 0 of a bitvaultd v8.27.0 regtest node
+			Assert.Equal(uint256.Parse("a895abd339dd3ff5e777f92ca892ec24f566e73da08779eb82264cd146bd06db"), AltNetworkSets.BitVault.Mainnet.GenesisHash);
+			Assert.Equal(uint256.Parse("5c8a08d8fc4143646c279d7600c4ea1501b22733fa2399ca686d956b89aa8b05"), AltNetworkSets.BitVault.Testnet.GenesisHash);
+			Assert.Equal(uint256.Parse("759dd00203505cf662344765ed3d503b336768eaa3651dc5b583e9632cf80beb"), AltNetworkSets.BitVault.Regtest.GenesisHash);
+			var mainGenesis = AltNetworkSets.BitVault.Mainnet.GetGenesis();
+			Assert.Equal(uint256.Parse("07020e81d68814b13c0cfd1409b9a0f2b13ee5f1d1699063d06849661549a2eb"), mainGenesis.Header.HashMerkleRoot);
+			Assert.Equal(10, mainGenesis.Transactions[0].Outputs.Count);
+			Assert.Equal("bv1qak3e92xvamfaqxe7vpygpvm9xjppqhya4kpxzq", mainGenesis.Transactions[0].Outputs[0].ScriptPubKey.GetDestinationAddress(AltNetworkSets.BitVault.Mainnet).ToString());
+			Assert.Equal(117, mainGenesis.Header.ToBytes().Length);
+			Assert.Equal(557, mainGenesis.ToBytes().Length);
+			foreach (var network in new[] { AltNetworkSets.BitVault.Mainnet, AltNetworkSets.BitVault.Testnet, AltNetworkSets.BitVault.Regtest })
+			{
+				var genesis = network.GetGenesis();
+				Assert.Equal(genesis.Header.HashMerkleRoot, genesis.GetMerkleRoot().Hash);
+			}
+		}
+
+		[Fact]
+		[Trait("UnitTest", "UnitTest")]
+		public void CanParseBitVaultBlocksAndHeaders()
+		{
+			var network = AltNetworkSets.BitVault.Mainnet;
+			var genesisBytes = network.GetGenesis().ToBytes();
+			// The genesis block with two parent hashes in the header and a three byte validator signature
+			var bytes = genesisBytes.Take(116).Concat(new byte[] { 2 })
+				.Concat(Enumerable.Repeat((byte)0x11, 32)).Concat(Enumerable.Repeat((byte)0x22, 32))
+				.Concat(genesisBytes.Skip(117).Take(genesisBytes.Length - 118))
+				.Concat(new byte[] { 3, 0xaa, 0xbb, 0xcc }).ToArray();
+			var block = (BitVault.BitVaultBlock)Block.Load(bytes, network);
+			var header = (BitVault.BitVaultBlockHeader)block.Header;
+			Assert.Equal(2, header.ParentBlockHashes.Count);
+			Assert.Equal(uint256.Zero, header.HashPoH);
+			Assert.Equal(181, header.ToBytes().Length);
+			Assert.Equal(uint256.Parse("07020e81d68814b13c0cfd1409b9a0f2b13ee5f1d1699063d06849661549a2eb"), block.Transactions[0].GetHash());
+			Assert.Equal(new byte[] { 0xaa, 0xbb, 0xcc }, block.BlockSignature);
+			Assert.Equal(bytes, block.ToBytes());
+			Assert.NotEqual(network.GenesisHash, block.GetHash());
+
+			// headers message: each entry is a header, a zero transaction count and an empty validator signature
+			var payloadBytes = new byte[] { 2 }
+				.Concat(genesisBytes.Take(117)).Concat(new byte[] { 0, 0 })
+				.Concat(header.ToBytes()).Concat(new byte[] { 0, 0 }).ToArray();
+			var payload = (HeadersPayload)network.Consensus.ConsensusFactory.CreatePayload("headers");
+			payload.ReadWrite(new BitcoinStream(payloadBytes) { ConsensusFactory = network.Consensus.ConsensusFactory });
+			Assert.Equal(2, payload.Headers.Count);
+			Assert.Equal(network.GenesisHash, payload.Headers[0].GetHash());
+			Assert.Equal(block.GetHash(), payload.Headers[1].GetHash());
+			Assert.Equal(payloadBytes, payload.ToBytes());
+
+			Assert.Equal(network, BitcoinAddress.Create("MPWioHtsPGp3qFm2FxBUfY9NS3xRGD84Gu", network).Network);
+			Assert.Equal(network, BitcoinAddress.Create("mdPEtvjLCw24oJpM7dS6YmsfW7UuDgkke3", network).Network);
+			Assert.Equal("0014ab43a1714d84908a29a60925ee4770b596b7203d", BitcoinAddress.Create("bv1q4dp6zu2dsjgg52dxpyj7u3mskkttwgpaexv8pd", network).ScriptPubKey.ToHex());
+			Assert.Equal("0014ab43a1714d84908a29a60925ee4770b596b7203d", BitcoinAddress.Create("bvt1q4dp6zu2dsjgg52dxpyj7u3mskkttwgpa0kdxua", AltNetworkSets.BitVault.Testnet).ScriptPubKey.ToHex());
+		}
+
+		[Fact]
+		[Trait("UnitTest", "UnitTest")]
 		public void DigiByteSupportsSegwitAndModernPeers()
 		{
 			var key = new Key();
